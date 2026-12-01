@@ -162,4 +162,23 @@ check("poll_timeout: dark with proximity claim uses fast poll",
 check("poll_timeout: lit screen uses fast poll",
       dt.poll_timeout(False, False) == dt.DARK_POLL and dt.poll_timeout(False, True) == dt.DARK_POLL)
 
+# ~/.config/omamobile/doubletap-off turns the wake off, never the dark lock.
+import unittest.mock as _mock
+with tempfile.TemporaryDirectory() as cfg:
+    old = os.environ.get("XDG_CONFIG_HOME"); os.environ["XDG_CONFIG_HOME"] = cfg
+    try:
+        with _mock.patch.object(dt.subprocess, "run") as run:
+            dt.wake()
+            check("the switch absent: a double tap wakes", run.call_args_list == [_mock.call(["omamobile-keys", "double-tap"], check=False)])
+        os.makedirs(os.path.join(cfg, "omamobile")); open(os.path.join(cfg, "omamobile", "doubletap-off"), "w").close()
+        with _mock.patch.object(dt.subprocess, "run") as run:
+            dt.wake()
+            check("doubletap-off: a double tap doesn't wake", run.call_count == 0)
+            dt.lock_dark_unlocked()
+            check("doubletap-off: a dark unlocked phone still locks",
+                  run.call_args_list == [_mock.call(["omamobile-keys", "dark-unlocked"], check=False)])
+    finally:
+        if old is None: os.environ.pop("XDG_CONFIG_HOME", None)
+        else: os.environ["XDG_CONFIG_HOME"] = old
+
 sys.exit(1 if failures else 0)
