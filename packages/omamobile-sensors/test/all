@@ -133,6 +133,29 @@ assert len(sent(usf.REQ_STOP_SAMPLING)) == 1
 PY
 pass "gyroscope rates, records, AoC clock and USF backend"
 
+PYTHONPATH=lib OMAMOBILE_SENSORS_LOCAL_REGISTRY="$tmp/local-registry" python3 - <<'PY' || fail "registry load order"
+import os, sys, tempfile
+sys.argv = ['x']
+import usf, usf_backend as b
+os.makedirs(os.environ['OMAMOBILE_SENSORS_LOCAL_REGISTRY'])
+seen = []
+class Client:
+    def get_server(self, uuid): return 1
+    def registry_get(self, reg, path): return []          # not loaded yet
+usf.load_registry = lambda client, dirs, cdt, out=None: seen.append(list(dirs))
+usf.device_cdt = lambda: 0
+b.aoc_settle = lambda: None
+b.factory_calibration = lambda target: open(os.path.join(target, 'cal.reg'), 'w').close()
+b.REGISTRY_DIRS = (tempfile.mkdtemp(),)
+backend = b.UsfBackend.__new__(b.UsfBackend)
+backend.client = Client()
+backend._ensure_registry()
+dirs = seen[0]
+assert dirs[0] == b.REGISTRY_DIRS[0] and dirs[-1] == os.environ['OMAMOBILE_SENSORS_LOCAL_REGISTRY'], dirs
+assert len(dirs) == 3, dirs                               # stock, factory calibration, local: in that order
+PY
+pass "registry: stock scripts, factory calibration, then the owner's scripts"
+
 # D-Bus round trip on a private session bus: test backend -> autorotate (dry run)
 if command -v dbus-run-session >/dev/null; then
   # A private state directory: the user's own rotation lock must not apply
