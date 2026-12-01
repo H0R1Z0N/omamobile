@@ -341,6 +341,11 @@ provision() {
   # A record left empty (a hang right after the first start, before the
   # rename reached the disk) is no record: provision again.
   [[ -s $PROVENANCE ]] && return 0
+  # An empty record with no TDP copy: what Linux's storageproxyd did to
+  # TDP since the first start can't be known, so the copy is never
+  # recreated behind it (as for a missing copy beside a record)
+  [[ ! -f $PROVENANCE || -e $STATE/persist-ss/0 ]] ||
+    refuse "$PROVENANCE is empty and there is no TDP copy ($STATE/persist-ss/0): not recreating it. Don't recreate it by hand: ask (FINGERPRINT-PLAN F19)"
   p=$(ro_part persist)
   m=$(ro_part mfg_data)
   command -v debugfs >/dev/null || die "no debugfs (e2fsprogs): can't read persist without mounting it"

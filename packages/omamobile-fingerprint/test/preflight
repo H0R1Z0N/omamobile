@@ -17,7 +17,8 @@
 #   persist:/ss/0 changed   -> refused
 #   a writable partition    -> refused
 #   hand-made copies        -> the TDP copy checked against persist:/ss/0
-#   an empty provenance     -> provisioned again (TDP copy still checked)
+#   an empty provenance     -> provisioned again (TDP copy still checked),
+#                              refused when there is no TDP copy
 #   a start that never ran  -> the next boot skips once, the one after starts
 #   the path overrides      -> ignored without OMAMOBILE_FP_TEST=1
 #   the inner start         -> refused without this boot's preflight token
@@ -213,7 +214,12 @@ mkdir -p "$S/persist-ss"
 echo other > "$S/persist-ss/0"; : > "$S/provenance"
 pf && fail "an empty provenance doesn't let a differing TDP copy through"
 grep -c 'differs from persist:/ss/0' "$t/out" >/dev/null || { cat "$t/out"; fail "the TDP check still refuses it"; }
-pass "an empty provenance: provisioned again, with the TDP copy still checked"
+phone
+mkdir -p "$S"; : > "$S/provenance"
+pf && fail "an empty provenance with no TDP copy is refused"
+grep -c 'is empty and there is no TDP copy' "$t/out" >/dev/null || { cat "$t/out"; fail "the refusal names the missing copy"; }
+[[ ! -e $S/persist-ss/0 && ! -e $marker ]] || fail "no TDP copy recreated and no marker left"
+pass "an empty provenance: provisioned again, with the TDP copy still checked; never recreated without one"
 
 # A start that never got running (Trusty halted): the next boot skips once
 phone; pf || fail "setup"
