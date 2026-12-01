@@ -353,3 +353,19 @@ class RefusedAudioTests(unittest.TestCase):
         self.assertIsNone(svc.audio)
         self.assertFalse(svc.muted)
         self.assertIn('earpiece mode off', svc.audio_error)
+
+
+class PhysicalChannelTests(unittest.TestCase):
+    def record(self, status, khz, rat, channel):
+        return bytes([status]) + struct.pack('<I', khz) + bytes([rat, 0]) + struct.pack('<I', channel) + bytes(51)
+
+    def test_lte_anchor_with_an_nr_carrier(self):
+        payload = struct.pack('<I', 2) + self.record(1, 15000, 14, 68761) + self.record(2, 100000, 21, 635712)
+        self.assertEqual(app_service.physical_channels(payload), [
+            dict(rat='LTE', channel=68761, bandwidth_mhz=15, primary=True),
+            dict(rat='NR', channel=635712, bandwidth_mhz=100, primary=False)])
+
+    def test_short_or_empty_reports(self):
+        self.assertEqual(app_service.physical_channels(b''), [])
+        self.assertEqual(app_service.physical_channels(struct.pack('<I', 3) + self.record(1, 15000, 20, 66686)),
+                         [dict(rat='LTE', channel=66686, bandwidth_mhz=15, primary=True)])

@@ -88,6 +88,29 @@ def lte_rsrp(payload):
     return -rsrp if 44 <= rsrp <= 140 else None
 
 
+def physical_channels(payload):
+    """IND_PHYSICAL_CHANNEL_CONFIG (0x0742), as stock's
+    FillPhysicalChannelConfigV1_6 reads it: u32 count, then 62-byte records:
+    status (1 primary, 2 secondary), u32 bandwidth in kHz, the RAT (14 LTE,
+    20 LTE-CA, 21/22 NR), one byte, u32 channel (EARFCN, or NR-ARFCN for NR).
+    With 5G NSA the registration stays on LTE; the NR carrier shows only
+    here, as on Android (its 5G connected state)."""
+    if len(payload) < 4:
+        return []
+    count = struct.unpack_from('<I', payload)[0]
+    carriers = []
+    for i in range(min(count, 16)):
+        offset = 4 + 62 * i
+        if offset + 11 > len(payload):
+            break
+        rat = payload[offset + 5]
+        carriers.append(dict(rat='NR' if rat in (21, 22) else 'LTE' if rat in (14, 20) else str(rat),
+                             channel=struct.unpack_from('<I', payload, offset + 7)[0],
+                             bandwidth_mhz=struct.unpack_from('<I', payload, offset + 1)[0] // 1000,
+                             primary=payload[offset] == 1))
+    return carriers
+
+
 def signal_percent(rsrp):
     """-140..-44 dBm onto 0..100 (ModemManager's SignalQuality), 0 unknown."""
     if rsrp is None:
@@ -321,6 +344,7 @@ class Service:
         self.net = dict(reg='unknown', rat='', operator='', plmn='')
         self.last_registration = None
         self.signal = 0
+        self.carriers = []
         # The carrier profile: the configured manifest ID ('' off), whether
         # the one reply went out, and the modem's 0x4601 (status, cause).
         self.manifest_setting = self.settings['network'].get('carrier_manifest', '').strip()
@@ -495,6 +519,14 @@ class Service:
                 self.network_time = dict(nitz, received=int(time.time()))
                 print('Network time zone (NITZ): UTC%+d min, DST %d, network %s'
                       % (nitz['offset_minutes'], nitz['dst'], nitz['plmn'] or 'unknown'), flush=True)
+                self.publish()
+        elif ident == 0x0742:
+            carriers = physical_channels(packet[8:])
+            if carriers != self.carriers:
+                self.carriers = carriers
+                print('carriers:', '; '.join(f"{c['rat']} {c['channel']} {c['bandwidth_mhz']} MHz"
+                                              + (' primary' if c['primary'] else '') for c in carriers) or 'none',
+                      flush=True)
                 self.publish()
         elif ident == 0x0906:
             # IND_SIGNAL_STRENGTH, every second or two: publish on a change only.
@@ -786,7 +818,8 @@ class Service:
                      ims='registered' if voice or sms else self.ims_state,
                      apn=dict(self.apn), data_available=self.apn.get('source') != 'none',
                      emergency_numbers=list(EMERGENCY + (EMERGENCY_NO_SIM if self.sim['state'] == 'absent' else ())),
-                     network_time=self.network_time)
+                     network_time=self.network_time,
+                     nr=any(c['rat'] == 'NR' for c in self.carriers), carriers=list(self.carriers))
         calls = [{k: v for k, v in c.items() if k != 'modem_id'} for c in self.calls.values()]
         if public:
             # No numbers in the world-readable copy.
