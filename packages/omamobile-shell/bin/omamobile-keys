@@ -63,7 +63,10 @@ toggle_torch() {
   else
     brightnessctl --device=white:torch --quiet set 100%
   fi
-  fbcli -E button-pressed >/dev/null 2>&1 || true
+}
+# A call keeps the screen dark for the ear: a long press then is no torch.
+in_call() {
+  jq -e '(.calls // []) | length > 0' "${OMAMOBILE_SIT_STATE:-/run/omamobile-sit/state.json}" >/dev/null 2>&1
 }
 
 # Keys count as pressed together within this many milliseconds.
@@ -461,8 +464,10 @@ case "${1:-}" in
       echo "$press" >"$state/dark-press"
       (
         sleep "$torch_hold"
-        [[ $(cat "$state/power" 2>/dev/null) == "$press" && ! -f $state/chord ]] &&
-          toggle_torch && touch "$state/torch-done"
+        # Marked done before the haptic tick: a release as the tick is felt
+        # must find it, or it also wakes the screen.
+        [[ $(cat "$state/power" 2>/dev/null) == "$press" && ! -f $state/chord ]] && ! in_call &&
+          toggle_torch && touch "$state/torch-done" && { fbcli -E button-pressed >/dev/null 2>&1 || true; }
       ) >/dev/null 2>&1 &
     fi
     if recent volume-down; then

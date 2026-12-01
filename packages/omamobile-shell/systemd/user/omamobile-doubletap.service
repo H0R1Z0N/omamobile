@@ -1,14 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Double tap to wake (bin/omamobile-doubletap): a double tap on the
-# touchscreen of a dark phone wakes it, for every user's graphical session
-# (unless the user turned it off, below).
+# touchscreen of a dark phone wakes it, for every user's graphical session.
 [Unit]
 Description=Omamobile double tap to wake
 PartOf=graphical-session.target
 After=graphical-session.target
-# Off while ~/.config/omamobile/doubletap-off exists (on phones whose touchscreen
-# can report one touch as two, a single contact woke the screen).
-ConditionPathExists=!%E/omamobile/doubletap-off
 
 [Service]
 ExecStart=/usr/bin/omamobile-doubletap
