@@ -341,7 +341,7 @@ class Service:
         except ValueError:
             self.follow = False
         self.indication_counts = {}
-        self.net = dict(reg='unknown', rat='', operator='', plmn='')
+        self.net = dict(reg='unknown', rat='', operator='', plmn='', nr_available=False, dcnr_restricted=False)
         self.last_registration = None
         self.signal = 0
         self.carriers = []
@@ -729,10 +729,21 @@ class Service:
                 self.net['reg'] = {0: 'not-registered', 1: 'home', 2: 'searching', 3: 'denied',
                                    5: 'roaming'}.get(ps[0], 'unknown')
                 self.net['rat'] = RATS.get(ps[3], str(ps[3]))
-                # Each change of state, reject cause or RAT, codes only.
-                if (ps[0], ps[1], ps[3]) != self.last_registration:
-                    self.last_registration = (ps[0], ps[1], ps[3])
-                    print('Packet registration:', f"{self.net['reg']} (state {ps[0]}), reject {ps[1]}, RAT {ps[3]}",
+                # The NR indicators, at the payload offsets stock's
+                # ProtocolNetDataRegStateAdapter reads (IsDcNrRestricted 0x28,
+                # IsNrAvailable 0x29, in replies of at least 0x2a bytes): the
+                # LTE cell offers 5G NSA and this phone may use it. Android's
+                # 5G icon.
+                if len(ps) >= 0x2a:
+                    self.net['dcnr_restricted'] = ps[0x28] == 1
+                    self.net['nr_available'] = ps[0x29] == 1
+                # Each change of state, reject cause, RAT or NR availability, codes only.
+                key = (ps[0], ps[1], ps[3], self.net['nr_available'], self.net['dcnr_restricted'])
+                if key != self.last_registration:
+                    self.last_registration = key
+                    print('Packet registration:', f"{self.net['reg']} (state {ps[0]}), reject {ps[1]}, RAT {ps[3]}"
+                          + (', NR available' if self.net['nr_available'] else '')
+                          + (', DCNR restricted' if self.net['dcnr_restricted'] else ''),
                           flush=True)
             if ps and ps[0] in (1, 5):
                 self.net.update(operator_name(self.client.request(0x0702, timeout=5)))
@@ -819,7 +830,8 @@ class Service:
                      apn=dict(self.apn), data_available=self.apn.get('source') != 'none',
                      emergency_numbers=list(EMERGENCY + (EMERGENCY_NO_SIM if self.sim['state'] == 'absent' else ())),
                      network_time=self.network_time,
-                     nr=any(c['rat'] == 'NR' for c in self.carriers), carriers=list(self.carriers))
+                     nr=any(c['rat'] == 'NR' for c in self.carriers), carriers=list(self.carriers),
+                     nr_available=self.net['nr_available'] and not self.net['dcnr_restricted'])
         calls = [{k: v for k, v in c.items() if k != 'modem_id'} for c in self.calls.values()]
         if public:
             # No numbers in the world-readable copy.
