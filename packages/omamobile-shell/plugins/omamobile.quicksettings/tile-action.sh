@@ -59,6 +59,13 @@ case $tile in
       exec nmcli connection down Hotspot
     fi
     ;;
+  usb-tether | bluetooth-tether)
+    # omamobile-tether@usb or @bluetooth.service (bin/omamobile-tether): the
+    # phone's internet over the USB cable or Bluetooth (PAN), masqueraded.
+    unit=omamobile-tether@${tile%-tether}.service
+    if [ "$want" = on ]; then exec systemctl start "$unit"; fi
+    exec systemctl stop "$unit"
+    ;;
   battery-saver)
     # Through Omarchy's setter, which remembers the choice for AC or battery.
     if [ "$want" = on ]; then

@@ -145,8 +145,10 @@ stop() {
     ip addr flush dev "$iface" 2>/dev/null || true
     nmcli device set "$iface" managed yes 2>/dev/null || true
   fi
-  # A phone routes nothing else: forwarding goes back off.
-  sysctl -qw net.ipv4.ip_forward=0
+  # A phone routes nothing else: forwarding goes back off, unless a tether
+  # (omamobile-tether) still shares a link.
+  systemctl is-active --quiet omamobile-tether@usb.service omamobile-tether@bluetooth.service 2>/dev/null ||
+    sysctl -qw net.ipv4.ip_forward=0
   rm -rf "$RUN"
 }
 

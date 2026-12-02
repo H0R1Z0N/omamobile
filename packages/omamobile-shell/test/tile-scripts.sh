@@ -118,6 +118,32 @@ hsrun "$dir/tile-state.sh" | grep -cx "hotspot=on" >/dev/null || fail "tile-stat
 rm -f "$tmp/state/hs-on" "$fake/systemctl"
 pass "the hotspot tile uses hostapd on brcmfmac Wi-Fi, NetworkManager elsewhere"
 
+# USB and Bluetooth tethering: omamobile-tether@usb and @bluetooth.service.
+# Each tile is there only with the unit and its link (usb0, a Bluetooth
+# adapter), and reads on from its own instance only.
+stub systemctl 'echo "systemctl $*" >>'"$log"'; [ "$1" != is-active ] || [ "$3" = omamobile-tether@usb.service ]'
+: >"$log"
+hsrun "$dir/tile-action.sh" usb-tether on
+hsrun "$dir/tile-action.sh" bluetooth-tether off
+grep -cxF "systemctl start omamobile-tether@usb.service" "$log" >/dev/null || fail "the USB tile starts omamobile-tether@usb.service"
+grep -cxF "systemctl stop omamobile-tether@bluetooth.service" "$log" >/dev/null || fail "the Bluetooth tile stops omamobile-tether@bluetooth.service"
+out=$(hsrun "$dir/tile-state.sh")
+for line in usbtether=none bttether=none; do
+  grep -cx "$line" <<<"$out" >/dev/null || fail "without the unit: $line"
+done
+: >"$hs/units/omamobile-tether@.service"
+out=$(hsrun "$dir/tile-state.sh")
+for line in usbtether=none bttether=none; do
+  grep -cx "$line" <<<"$out" >/dev/null || fail "without usb0 or an adapter: $line"
+done
+mkdir -p "$hs/sys/class/net/usb0" "$hs/sys/class/bluetooth/hci0"
+out=$(hsrun "$dir/tile-state.sh")
+for line in usbtether=on bttether=off; do
+  grep -cx "$line" <<<"$out" >/dev/null || fail "tile-state.sh prints $line (got: $(tr '\n' ' ' <<<"$out"))"
+done
+rm -f "$fake/systemctl"
+pass "the tethering tiles start and stop omamobile-tether@usb and @bluetooth"
+
 if run "$dir/tile-action.sh" wifi on 2>/dev/null; then fail "unknown tiles are refused"; fi
 if run "$dir/tile-action.sh" airplane maybe 2>/dev/null; then fail "only on and off are accepted"; fi
 pass "tile-action.sh refuses unknown tiles and states"
