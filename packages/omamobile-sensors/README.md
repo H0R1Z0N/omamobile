@@ -159,3 +159,13 @@ per AoC boot after the factory calibration:
 `omamobile-usf --type 3 -v` prints the readings (the second and third values)
 to pick them for another panel: near above the screen-on reading with nothing
 in front, far below a hand's.
+
+The file name must end in `.reg`; any other name in the directory is skipped
+without a word. A script the AoC refuses (a typo, an unknown property) is
+logged with its name and skipped, and the stock values and the calibration
+still load, so a bad hand-written file leaves the sensors working on Google's
+defaults rather than off until the next boot; the proxy's journal names the
+file. A wrong proximity threshold decides whether the screen blanks during a
+call, once the in-call screen lock reads this sensor: too low and it reads
+"near" and blanks on a panel in front of nothing, too high and it won't blank
+against an ear.

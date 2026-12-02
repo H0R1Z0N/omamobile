@@ -359,7 +359,12 @@ class UsfBackend:
                 dirs.append(LOCAL_REGISTRY)
             if not any(os.path.isdir(d) for d in REGISTRY_DIRS):
                 log('no sensor registry in /usr/share/omamobile/sensors/registry: only virtual sensors')
-            usf.load_registry(self.client, dirs, usf.device_cdt(), out=sys.stderr)
+            # The owner's own scripts are loaded softly: a hand-written file the
+            # AoC refuses is logged and skipped, so a typo in it can't stop the
+            # stock values and the calibration from loading (no sensors at all
+            # until a reboot). The stock dirs and the calibration still raise.
+            usf.load_registry(self.client, dirs, usf.device_cdt(), out=sys.stderr,
+                              optional_dirs=[LOCAL_REGISTRY])
 
     def _find_sensors(self):
         # The AoC probes its sensors asynchronously after the registry loads.
