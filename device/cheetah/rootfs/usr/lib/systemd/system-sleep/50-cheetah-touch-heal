@@ -1,0 +1,13 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# systemd system-sleep hook: after resume, re-run the Synaptics touch probe if
+# it came back dead or misframed (the aftermarket panel sometimes misframes the
+# GET_APP_INFO read on the resume reset). Runs detached so it never stalls the
+# resume path; healthy touch exits in milliseconds anyway.
+#   $1 = pre|post , $2 = suspend|hibernate|hybrid-sleep|suspend-then-hibernate
+case "$1" in
+post)
+	setsid /usr/local/bin/cheetah-touch-heal heal >/dev/null 2>&1 &
+	;;
+esac
+exit 0

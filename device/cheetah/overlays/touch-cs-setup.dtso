@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: MIT
+// Local test overlay (cheetah with an aftermarket display): wait 2 us between chip select and the first clock,
+// like Google's cs-clock-delay = <2> in controller-data. Without it this unit's touch controller now and then
+// shifts a transfer by some bits or a byte.
+/dts-v1/;
+/plugin/;
+
+&{/soc@0/usi@10d100c0/spi@10d10000/touchscreen@0} {
+	spi-cs-setup-delay-ns = <2000>;
+};

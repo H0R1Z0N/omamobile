@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: MIT
+// Local test overlay: keep the BCM4389 UART at 115200 (BLUETOOTH-PLAN.md fallback for "Failed to set baudrate").
+/dts-v1/;
+/plugin/;
+
+&{/soc@0/usi@181b00c0/serial@181b0000/bluetooth} {
+	max-speed = <115200>;
+};

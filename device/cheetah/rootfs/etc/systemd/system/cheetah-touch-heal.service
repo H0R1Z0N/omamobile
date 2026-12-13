@@ -1,0 +1,13 @@
+[Unit]
+Description=Heal Synaptics touch probe if it failed at boot (Pixel 7 Pro aftermarket OLED)
+# the built-in touch driver has already probed (or failed) long before systemd;
+# run once userspace is up so a dead probe is rebound before the user touches.
+After=multi-user.target
+ConditionPathExists=/usr/local/bin/cheetah-touch-heal
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/cheetah-touch-heal heal
+
+[Install]
+WantedBy=multi-user.target

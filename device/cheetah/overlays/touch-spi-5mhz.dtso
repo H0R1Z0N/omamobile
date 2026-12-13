@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: MIT
+// Local test overlay (cheetah with an aftermarket display): run the touchscreen SPI at 5 MHz instead of 10 MHz.
+// At 10 MHz this unit's touch controller drops or repeats a byte at the start of some reads, which shifts the
+// touch report and makes one touch register several times.
+/dts-v1/;
+/plugin/;
+
+&{/soc@0/usi@10d100c0/spi@10d10000/touchscreen@0} {
+	spi-max-frequency = <5000000>;
+};

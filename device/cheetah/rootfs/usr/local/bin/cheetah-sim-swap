@@ -1,0 +1,104 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# cheetah-sim-swap (2026-12-11, HerbalNekoTea) --- switch the modem profile the
+# omamobile-sitd stack boots under.
+#
+# Two profiles live side by side (selected by a systemd drop-in that sets
+# OMAMOBILE_SIT_CONFIG; absent drop-in == the fizz default):
+#   fizz  -> /etc/omamobile/modem-sit.conf       (physical Fizz SIM: ims=yes,
+#            apn=auto, nr=nsa) -- calls, SMS, MMS, VoLTE, 5G NSA.
+#   esim  -> /etc/omamobile/modem-sit-esim.conf  (GigSky data profile:
+#            apn=gigsky, ims=no, nr=off) -- data only.
+#
+# NOT a warm hot-swap: the Shannon modem loads its CP firmware ONCE PER BOOT
+# ("the modem profile already started this boot; reboot before starting it
+# again"), and its 5G-NSA radio sequence is rejected on an already-registered
+# warm modem. So a profile change is applied by rebooting into it. This tool
+# sets the profile and (unless --no-reboot) reboots cleanly to apply it.
+#
+#   cheetah-sim-swap status              show the active profile + modem state
+#   cheetah-sim-swap fizz   [--no-reboot]   select Fizz/IMS, reboot to apply
+#   cheetah-sim-swap esim   [--no-reboot]   select GigSky data, reboot to apply
+#   cheetah-sim-swap toggle [--no-reboot]   flip to the other profile
+#
+# --no-reboot sets the profile for the NEXT boot without rebooting now.
+set -u
+
+DROPIN=/etc/systemd/system/omamobile-sitd.service.d/esim.conf
+ESIM_CONF=/etc/omamobile/modem-sit-esim.conf
+FIZZ_CONF=/etc/omamobile/modem-sit.conf
+STATE=/run/omamobile-sit/state.json
+
+die() { echo "cheetah-sim-swap: $*" >&2; exit 1; }
+
+active_profile() {
+	if [[ -f $DROPIN ]] && grep -q "$ESIM_CONF" "$DROPIN" 2>/dev/null; then
+		echo esim
+	else
+		echo fizz
+	fi
+}
+
+summary() {
+	[[ -r $STATE ]] || { echo "  (no modem state)"; return; }
+	python3 - "$STATE" <<'PY'
+import json, sys
+try:
+    m = json.load(open(sys.argv[1]))["modem"]
+except Exception as e:
+    print("  (state unreadable:", e, ")"); sys.exit(0)
+print(f"  stage={m['stage']} state={m['state']} reg={m.get('registration')} operator={m['operator']}")
+print(f"  apn={m['apn']['value']} ({m['apn']['source']}) ims={m['ims']} sms={m['sms']} voice={m['voice']} data={m['data']} nr={m['nr']}")
+PY
+}
+
+do_status() {
+	echo "active profile : $(active_profile)"
+	echo "sitd           : $(systemctl is-active omamobile-sitd 2>&1)"
+	summary
+}
+
+set_profile() {  # $1 = fizz|esim
+	local want=$1
+	if [[ $want == esim ]]; then
+		[[ -f $ESIM_CONF ]] || die "no $ESIM_CONF (GigSky profile not installed)"
+		mkdir -p "$(dirname "$DROPIN")"
+		printf '[Service]\nEnvironment=OMAMOBILE_SIT_CONFIG=%s\n' "$ESIM_CONF" >"$DROPIN"
+	else
+		[[ -f $FIZZ_CONF ]] || die "no $FIZZ_CONF (Fizz profile missing)"
+		rm -f "$DROPIN"
+	fi
+	systemctl daemon-reload
+}
+
+main() {
+	local cmd=${1:-status} reboot=1 want cur
+	shift || true
+	[[ "${1:-}" == "--no-reboot" ]] && reboot=0
+
+	case "$cmd" in
+	status) do_status; return 0 ;;
+	fizz | esim) want=$cmd ;;
+	toggle) [[ $(active_profile) == fizz ]] && want=esim || want=fizz ;;
+	*) echo "usage: ${0##*/} [status|fizz|esim|toggle] [--no-reboot]" >&2; exit 2 ;;
+	esac
+
+	cur=$(active_profile)
+	if [[ $want == "$cur" ]]; then
+		echo "cheetah-sim-swap: profile already set to '$want'"
+		do_status
+		return 0
+	fi
+
+	echo "cheetah-sim-swap: $cur -> $want"
+	set_profile "$want"
+	if ((reboot)); then
+		echo "cheetah-sim-swap: rebooting to apply '$want' (modem CP is once-per-boot)..."
+		sync
+		systemctl reboot
+	else
+		echo "cheetah-sim-swap: '$want' selected; it applies on the next reboot."
+	fi
+}
+
+main "$@"

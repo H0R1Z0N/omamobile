@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: MIT
+// Local rescue overlay (not for upstream): same bootargs plus omamobile.initramfs, so the initramfs stays up with
+// SSH at 172.16.42.1 instead of handing over to the Arch root. Used only for the rescue vendor_kernel_boot.
+/dts-v1/;
+/plugin/;
+
+&{/chosen} {
+	bootargs = "console=tty0 fbcon=font:TER16x32 quiet splash plymouth.force-scale=1 vt.global_cursor_default=0 panic=10 clk_ignore_unused pd_ignore_unused rdinit=/init omamobile.ufs-probe mem_sleep_default=s2idle omamobile.initramfs";
+};
