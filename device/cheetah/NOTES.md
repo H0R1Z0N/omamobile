@@ -2,6 +2,30 @@
 
 Findings from real hardware, newest first. `BRINGUP-M1.md` is the research map written before first boot.
 
+## 2026-12-14: aftermarket replacement panel needs the touch SPI at 5 MHz
+
+On my Pixel 7 Pro with an aftermarket replacement OLED, the Synaptics
+TouchComm controller misframes its SPI reads at the device tree's 10 MHz: dmesg
+streams `synaptics-tcm spi0.0: bad continued read header` and `unexpected status
+0x01`, the touch report shifts, and a single touch registers several times
+(multi-fire). Rebinding the driver (a local script) recovers framing for only a
+few seconds before it drifts back, so it is not a one-time probe desync.
+
+Halving the touchscreen SPI clock to 5 MHz frames the reads reliably: with the
+`touch-spi-5mhz` overlay applied, framing stayed clean across a boot and touch
+went from multi-firing to working well.
+
+Kernel at the time: `7.3.0-rc6-omamobile-push1-ge45059b431a4`, carrying
+linux-omamobile#319 (the touchscreen rails and the 2 µs CS setup delay) applied
+to the DTB, but not the touch-driver read-framing changes in #346 / #361 (open
+at the time). So 5 MHz was needed on top of #319's CS setup delay alone; whether
+#346 / #361 reduce or remove that need on this panel is untested.
+
+The stock panel is fine at 10 MHz, so the overlay is opt-in (not in the default
+`DTB_OVERLAYS`); enable it only on a phone with an affected aftermarket panel.
+Release-install owners: using it means building and flashing your own images,
+since the release update only stages the default overlay list.
+
 ## 2026-11-25: the 2026.11.24 test install
 
 The release's signed bundle, `omamobile-cheetah-2026.11.24`, installed on the
