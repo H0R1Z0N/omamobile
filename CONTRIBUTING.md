@@ -79,6 +79,7 @@ Phones with an entry:
 
 | Device | Boot partition the installer may write | Fastboot by buttons | Forced restart |
 | --- | --- | --- | --- |
+| Motorola Moto G6 Play (`jeter`) | `boot` only, after lk2nd: lk2nd fills the first 512 KiB of `boot` and the installer writes only the boot image after it. The phone has no `dtbo`, `vendor_boot` or `vbmeta`. | Power off, then hold Volume Down + Power until Motorola's fastboot screen appears (the stock bootloader, which runs before lk2nd). | Hold Power alone for about 8 seconds; confirmed to restart the phone under its running Linux kernel (mainline 7.1.3, not yet the Omamobile kernel). |
 | Xiaomi Mi 8 (`dipper`) | `boot` only; stock `dtbo` stays untouched | Power off, then hold Volume Down + Power until FASTBOOT appears. | Hold Power alone for 10 seconds; confirmed to restart into Android under the Omamobile kernel. |
 
 ### 3.2 The read-only storage guard
