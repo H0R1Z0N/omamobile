@@ -36,6 +36,20 @@ row stays hidden today: omamobile-device-husky blacklists `max77759_charger`
 (`omamobile-max77759.conf`), so there is no `max77759-charger` power supply
 until that blacklist is lifted on a kernel with
 derekross/linux-omamobile#266.
+
+A third page, Gestures, remaps the screen edges. A short swipe inward from the
+left or right edge runs a configurable action — by default left is Back and
+right is Forward, each settable to Off, Back or Forward from the menu. The page
+runs `backends/gestures.sh`, which reads and writes the edge→action map in the
+user's `omamobile/edge-gestures.conf` (XDG config). The `omamobile-edge-gestures`
+user service obeys that file (re-reading it when its mtime changes) and injects
+the action as the mouse Back/Forward buttons through a uinput pointer, so apps
+that honour those buttons (Brave/Chromium, which otherwise give touch no history
+navigation) follow. The service is enabled by default and is a no-op for any
+edge set to Off; it is separate from the shell's own short edge swipe that sends
+Escape. The daemon reads the touchscreen passively, so taps, scrolls and pinch
+are untouched.
+
 Omarchy's existing tools continue to provide the other settings changes. Network, wallpaper, app management and
 recording controls are separate future contributions with their own runtime
 contracts and tests; this catalog does not offer those routes.
