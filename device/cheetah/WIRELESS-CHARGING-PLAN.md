@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # WIRELESS-CHARGING-PLAN (cheetah, Pixel 7 Pro)
 
-**Status (2026-12-18):** RX charging works on an EPP pad (results in §8). Kernel side:
+**Status (2026-12-19):** RX charging works on an EPP pad (results in §8); runbook for the reviewed design in §5. Kernel side:
 `p9412_charger`, `gpio-s2mpg12` and the max77759 WCIN change in linux-omamobile. Downstream
 reference: Google's GPL `google-modules/bms/` (`p9221_charger.c`, `p9221_chip.c`) and the pantah
 device tree (`gs201-cheetah-wcharger.dtsi`, `gs201-pantah-wcharger.dtsi`).
@@ -69,38 +69,40 @@ To build:
 3. **`max77759_charger.c` change** — stop forcing `WCINSEL=0` ("Disable wireless charging input",
    ~line 886); allow WCIN as an input, read WCIN presence/current, and surface it as a charging
    source. Smallest viable change first; keep USB/CHGIN behaviour unchanged.
-4. **DT overlay** `device/cheetah/overlays/*-wireless-charging.dtso` — p9412@3c node (reg, irq,
-   enable, dc_switch, wcin_inlim_en, pinctrl), `status = "disabled"` in base + enabled by overlay
-   per the one-change-per-boot rule. Config fragment: `CONFIG_CHARGER_P9412=m` (+ gpio-s2mpg12).
+4. **DT:** the p9412@3c node, with stock's `wc_irq` and `wc_en` pin groups, lives in the kernel's
+   `gs201-cheetah.dts`, `status = "disabled"` (Samsung pinctrl takes groups only at its own probe).
+   The overlay `device/cheetah/overlays/wireless-charging.dtso` only enables it and adds
+   `power-supplies = <&wireless_charger>` to the charger's node (pmic@66), which is what turns the
+   charger's WCIN handling on. Config fragment: `CONFIG_CHARGER_P9412=m` (+ gpio-s2mpg12).
 
-## 4. Open questions (resolve before/within bring-up)
+## 4. Open questions
 
-- Does `WCINSEL` select WCIN-vs-CHGIN, or just mask WCIN? Need the MAX77759 CNFG_12 bit semantics
-  (downstream header) to know exactly what to flip.
-- Does the p9412 auto-handshake the pad and output ~5 V once enabled, so a near-minimal "enable +
-  close DC switch + allow WCIN" path charges — or is an explicit RX/APBST sequence required first?
-  (`p9221_chip.c` p9412 bring-up answers this.)
-- Is `WLC_RX_SW_EN` really on S2MPG12 for the production 7 Pro (vs a proto wiring)? Cross-check
-  `gs201-cheetah-wcharger.dtsi` vs `-proto`, and the stock `live.dts` capture.
-- Confirm `max77759_gpio 0` (wcin_inlim_en) polarity/meaning in the mainline gpio-max77759.
+The bring-up answered the first four (see §8): WCINSEL selects WCIN alongside CHGIN, which keeps
+its priority; the P9412 handshakes the pad by itself once enabled; `WLC_RX_SW_EN` is on the S2MPG12
+but belongs to the HPP path, not RX→WCIN; `wcin_inlim_en` is not needed to charge. Still open:
 
-## 5. Gated runbook (read-only first; phone is the daily driver — attended, with the user's go)
+- FOD calibration (`gs201-cheetah-wcharger.dtsi`) and whether EPP at up to 1.1 A should stay on by
+  default before it is loaded, given stock pairs 1.1 A with a 9 V VOUT and its calibration.
+- The charge guard cannot act while the phone sleeps on a pad.
 
-Each hardware step needs the user's explicit go; flashes re-confirmed. Log to the laptop first.
+## 5. Runbook for the design that works
 
-- **R1 (read-only, I²C):** with a DT node present (or a manual i2c probe), read the p9412 chip ID
-  register at 0x3c on hsi2c_15 and its status. Expect: a known P9412 ID. Stop if the bus NAKs or
-  the ID is unknown. No GPIO writes. *(hsi2c_15 also hosts the EEPROM @0x50 — address 0x3c only.)*
-- **R2:** on a Qi pad, read p9412 RX status / Vout with the receiver enabled (wc_en asserted) but
-  the DC switch still open — confirm the IC sees the pad and rectifies, with no power to the system
-  yet. Rollback: de-assert wc_en.
-- **S1 (first power):** close the DC switch (`WLC_RX_SW_EN`) + enable WCIN; watch for MAX77759
-  WCIN current and a `wireless` psy going `online=1`, battery current going positive. Dead-man:
-  arm a timer to re-open the switch. Stop on any charger fault / UFS error / thermal spike.
-- **S2:** sustained-charge soak on the pad; FOD/alignment behaviour; thermals.
+Attended, on the phone, with the user's go for each step; log to the laptop first. Needs a kernel
+with linux-omamobile#442 and `DTB_OVERLAYS` with `suspend-pmic-test` and `wireless-charging`.
+USB unplugged unless a step says otherwise. Read registers one at a time with `i2cget` (bus 5,
+charger 0x69); never dump the receiver's bus (the EEPROM at 0x50).
 
-Rollback at every step: de-assert wc_en + open the DC switch → back to USB-only, the current
-known-good state. Never write any protected/modem/PMU path. Only s2idle rules unaffected.
+**Rollback for every step:** lift the phone off the pad (the receiver loses power, the charger
+returns WCIN to 500 mA). If that is not enough, reboot. If a boot misbehaves, rebuild without
+`wireless-charging` in `DTB_OVERLAYS`, or boot slot A.
+
+| Step | Do | Expect | Pass | Stop if | Risk |
+|---|---|---|---|---|---|
+| W1 Boot off the pad | boot; `dmesg \| grep -E 'p9412\|max77759'`; `cat /sys/class/power_supply/wireless/online`; `i2cget -y 5 0x69 0xc5`, `0xc3`; `grep p9412 /proc/interrupts`, again after 60 s | receiver bound ("no I2C answer yet" is normal off a pad); charger logs "wireless input from wireless"; online 0; CNFG_12 has WCINSEL (bit 6; 0x6a on this phone); CNFG_10 0x0f | the interrupt count does not change in 60 s off the pad, and USB charging still works when plugged | the receiver or charger probe defers; the IRQ count rises off the pad (floating line); USB stops charging | low |
+| W2 On the pad | place the phone; after 5 s read `online`, `current_max`, CNFG_10, `/sys/class/power_supply/max170xx_battery/current_now`; IRQ count twice 10 s apart | online 1; EPP: current_max ≤ 1100 mA and CNFG_10 to match (1080 mA = 0x21); BPP: 700 mA (0x15); battery current positive | charging within 10 s; fewer than 10 IRQs in 10 s once settled | an IRQ storm (> 100/s); battery ≥ 45 C; charger fault in `dmesg` | medium (heat) |
+| W3 Lift-off | lift the phone; after 3 s read `online`, CNFG_10 | online 0 (the driver polls every 2 s while online: the receiver cannot interrupt once it loses power); CNFG_10 back to 0x0f; the receiver NAKs again | the pad is seen leaving every time (repeat 3 times) | online stays 1 (the back-feed of §8 again): reboot, check that the DC switch reads low | low |
+| W4 USB on the pad | plug USB while on the pad, then unplug | CHGIN takes priority; charging continues throughout | no charger fault, no drop to 0 | a charger fault; USB charging stops | low |
+| W5 Sleep on the pad | on the pad, `systemctl suspend` (s2idle) for 10 min, then wake | wakes normally; capacity went up; battery ≤ 42 C at wake | a clean wake, no wakeup storm in `/sys/power/suspend_stats` | battery ≥ 45 C at wake; a failed wake | medium: the charge guard cannot act while asleep, so no longer sleep until FOD is in |
 
 ## 6. Risks
 
