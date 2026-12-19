@@ -12,6 +12,10 @@
 # ~2s. The boot/resume self-heal does not cover a wedge that happens mid-use; this
 # continuous watchdog does.
 #
+# Opt-in: the unit runs only if /etc/omamobile/touch-watchdog-enable exists. It
+# needs the kernel fix that stops the IRQ thread before unbind frees its data
+# (linux-omamobile#359); without it an unbind during broken reports can oops.
+#
 # Recovery is deliberately robust: a single bind can fail with EINVAL when the
 # controller is momentarily too stuck to re-IDENTIFY, which (if we gave up) would
 # leave the driver UNBOUND = permanently dead touch, and an unbound driver emits
@@ -20,7 +24,9 @@
 #     input node actually reappears -- success is judged by the node, not the
 #     bind write's return;
 #   * a periodic health check rebinds whenever the device is found unbound, even
-#     with no fresh log errors;
+#     with no fresh log errors -- but only once the controller has been seen
+#     working (bound, with its input node) in this run, so a phone whose touch
+#     driver never probes is left alone rather than reset forever;
 #   * consecutive failed passes back off (5s..60s) so a permanently dead
 #     controller can't spin the CPU, but recovery never permanently gives up.
 #
@@ -119,6 +125,7 @@ def main():
     next_recover_ok = 0.0
     fail_streak = 0
     next_health = 0.0
+    seen_working = False        # arms the unbound check (see header)
     log(f'watchdog up ({"DRYRUN" if DRYRUN else "active"}); '
         f'threshold={THRESHOLD}/{WINDOW}s cooldown={COOLDOWN}s attempts={ATTEMPTS}')
 
@@ -155,7 +162,10 @@ def main():
 
             if now >= next_health:
                 next_health = now + 2.0
-                if not need_recover and not is_bound() and now >= cooldown_until:
+                if is_bound() and input_node_present():
+                    seen_working = True
+                if (seen_working and not need_recover and not is_bound()
+                        and now >= cooldown_until):
                     need_recover = True
                     reason = 'driver found unbound'
 

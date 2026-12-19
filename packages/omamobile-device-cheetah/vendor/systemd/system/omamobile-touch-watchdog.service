@@ -3,6 +3,8 @@
 Description=Recover a wedged Synaptics TouchComm touch controller
 After=multi-user.target
 ConditionPathExists=/sys/bus/spi/drivers/synaptics-tcm
+# Opt-in: for replacement panels that lose frame-sync (see the package README).
+ConditionPathExists=/etc/omamobile/touch-watchdog-enable
 
 [Service]
 Type=simple
