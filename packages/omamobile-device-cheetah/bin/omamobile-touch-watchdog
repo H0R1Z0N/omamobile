@@ -2,15 +2,15 @@
 # SPDX-License-Identifier: MIT
 # omamobile-touch-watchdog: auto-recover a wedged Synaptics TouchComm controller.
 #
-# This phone runs an aftermarket replacement OLED whose synaptics-tcm SPI touch
-# controller intermittently loses frame-sync. The kernel log then fills with:
+# A replacement panel's synaptics-tcm SPI touch controller can intermittently
+# lose frame-sync. The kernel log then fills with:
 #     synaptics-tcm spi0.0: unexpected status 0x01
 #     synaptics-tcm spi0.0: bad continued read header a5 11
-# and touch stops reporting. This build has no in-driver recovery (the misframed-
-# report recovery is not merged), so the fix is an unbind/bind of the SPI device,
-# which pulses the reset line and re-IDENTIFYs the controller, restoring touch in
-# ~2s. The boot/resume self-heal does not cover a wedge that happens mid-use; this
-# continuous watchdog does.
+# and touch stops reporting. The driver has no in-driver recovery for this (the
+# misframed-report recovery is not merged), so the fix is an unbind/bind of the
+# SPI device, which pulses the reset line and re-IDENTIFYs the controller,
+# restoring touch in ~2s. This continuous watchdog catches a wedge that happens
+# at any time, including mid-use.
 #
 # Opt-in: the unit runs only if /etc/omamobile/touch-watchdog-enable exists. It
 # needs the kernel fix that stops the IRQ thread before unbind frees its data
