@@ -82,6 +82,33 @@ check("a second finger cancels it", p.due(lp.HOLD + 0.01) is None)
 up(p, 0.6, 1)
 check("lifting one of two fingers does not re-arm it", p.due(2.0) is None)
 
+# After the hold completes, the click waits for the lift, and a drag or a
+# second finger in between still cancels it.
+p = lp.LongPress(XR, YR)
+down(p, 0.0, 0, 1, 720, 1560)
+p.due(lp.HOLD + 0.01)
+check("no release while the finger is down", not p.take_release())
+up(p, 1.0, 0)
+check("a clean lift releases the hold", p.take_release())
+check("the release is read once", not p.take_release())
+p = lp.LongPress(XR, YR)
+down(p, 0.0, 0, 1, 720, 1560)
+check("a hold that turns into a drag fires first", p.due(lp.HOLD + 0.01) is not None)
+move(p, 0.8, 0, 720, 2560)
+up(p, 1.0, 0)
+check("but a drag after the hold drops the click", not p.take_release())
+p = lp.LongPress(XR, YR)
+down(p, 0.0, 0, 1, 720, 1560)
+p.due(lp.HOLD + 0.01)
+down(p, 0.8, 1, 2, 300, 300)
+up(p, 0.9, 1)
+up(p, 1.0, 0)
+check("a pinch after the hold drops the click", not p.take_release())
+down(p, 2.0, 0, 3, 720, 1560)
+p.due(2.0 + lp.HOLD + 0.01)
+up(p, 3.0, 0)
+check("the next clean hold releases again", p.take_release())
+
 # The transform: 0 is the panel, the rest rotate counter-clockwise.
 check("transform 0 is the identity", lp.to_screen(0.2, 0.3, 0) == (0.2, 0.3))
 check("transform 2 turns it upside down", lp.to_screen(0.2, 0.3, 2) == (0.8, 0.7))
@@ -142,6 +169,10 @@ other_mon = lambda argv, **kw: (Done("HDMI-A-1|" + "|".join(str(f) for f in othe
 check("a sheet on another monitor does not count", lp.Hyprland(other_mon).target(0.5, 0.5) == (240, 520))
 
 check("a press below every window (the dock) does nothing", h.target(0.5, 0.99) is None)
+for cls in ("chrome-web.whatsapp.com__-Default", "brave-app.hey.com__-Default", "chromium-x.com__home-Profile_1"):
+    check("a web app (%s) counts" % cls, lp.CLASSES.match(cls) is not None)
+for cls in ("chrome", "brave-browser-nightly-extra x", "signal", "code-oss", "foot"):
+    check("%s is not a Chromium-family window" % cls, lp.CLASSES.match(cls) is None)
 foot = dict(brave, **{"class": "foot"})
 check("foot keeps its own long press", lp.Hyprland(fake(mon, bar, [foot], [])).target(0.5, 0.5) is None)
 other_ws = dict(brave, workspace={"id": 2})

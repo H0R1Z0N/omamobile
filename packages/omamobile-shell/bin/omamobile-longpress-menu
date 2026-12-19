@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 """Long press for the context menu in Chromium-family browsers.
 
-Chromium and its relatives (Brave, Chrome, Vivaldi, Electron apps) on Wayland
+Chromium and its relatives (Brave, Chrome, Vivaldi, and the web apps Omarchy
+opens as their app windows) on Wayland
 never turn a touch long press into a context menu, so a phone has no "open
 link in new tab". Other toolkits do this themselves (GTK, Qt, Firefox) and
 foot uses a long press to select, so this acts only when the window under the
@@ -40,13 +41,16 @@ SLOP = 0.03    # of the touchscreen's width the finger may drift (43 px of 1440)
 WAIT = 5       # s between looks for a touchscreen
 TIMEOUT = 2    # s for each hyprctl or wlrctl call
 DEBUG = os.environ.get("OMAMOBILE_LONGPRESS_DEBUG") == "1"   # log each hold and cancel
-# Window classes this acts on. Electron apps report their own name; the
-# common browsers are listed, and OMAMOBILE_LONGPRESS_CLASSES (a regex) can
-# replace the list.
+# Window classes this acts on: the common browsers, and their --app windows
+# (Omarchy's web apps), whose class is <browser>-<host>__<path>-<profile>,
+# such as chrome-web.whatsapp.com__-Default or brave-app.hey.com__-Default.
+# Electron apps report their own name, so they are not listed;
+# OMAMOBILE_LONGPRESS_CLASSES (a regex) can replace the list.
 CLASSES = re.compile(os.environ.get(
     "OMAMOBILE_LONGPRESS_CLASSES",
     r"(?i)^(brave(-browser)?|chromium(-browser)?|google-chrome(-\w+)?|"
-    r"vivaldi(-stable)?|microsoft-edge(-\w+)?|thorium(-browser)?)$"))
+    r"vivaldi(-stable)?|microsoft-edge(-\w+)?|thorium(-browser)?|"
+    r"(brave|chrome|chromium|msedge|vivaldi|thorium)-\S*__\S*-\w+)$"))
 # Layer levels drawn above windows: top (2) and overlay (3).
 ABOVE = (2, 3)
 # Shell layers that stay mapped all the time and take input only where their
@@ -221,7 +225,9 @@ class Hyprland:
 class LongPress:
     """Fed input events; due() answers the point (u, v) once one finger has
     been held still for HOLD seconds, then nothing until every finger is up.
-    A second finger or a drift over SLOP cancels it."""
+    A second finger or a drift over SLOP cancels it, before the hold completes
+    or after, until the finger lifts. take_release() then says, once, whether
+    a completed hold was released without being cancelled."""
 
     def __init__(self, xr, yr):
         self.xr, self.yr = xr, yr
@@ -230,6 +236,8 @@ class LongPress:
         self.pos = {}           # slot -> [x, y]
         self.start = None       # (time, x, y) of the lone finger
         self.spent = False      # fired, or cancelled, until all fingers are up
+        self.held = False       # the hold completed and nothing has cancelled it yet
+        self.released = False   # a held press was lifted cleanly; take_release() reads it
         self.why = ""           # why the last press was cancelled, for the debug log
 
     def feed(self, t, type_, code, value):
@@ -250,12 +258,14 @@ class LongPress:
 
     def frame(self, t):
         if not self.ids:
-            self.start, self.spent = None, False
+            if self.held:
+                self.released = True
+            self.start, self.spent, self.held = None, False, False
             return
-        if self.spent:
+        if self.spent and not self.held:
             return
         if len(self.ids) > 1:
-            self.start, self.spent, self.why = None, True, "a second finger"
+            self.start, self.spent, self.held, self.why = None, True, False, "a second finger"
             return
         x, y = next(iter(self.pos.values()), [None, None])
         if x is None or y is None:
@@ -264,17 +274,22 @@ class LongPress:
             self.start = (t, x, y)
         elif abs(x - self.start[1]) + abs(y - self.start[2]) > SLOP * (self.xr[1] - self.xr[0]):
             self.why = "moved %d after %.2f s" % (abs(x - self.start[1]) + abs(y - self.start[2]), t - self.start[0])
-            self.start, self.spent = None, True
+            self.start, self.spent, self.held = None, True, False
 
     def lifted(self):
         """Whether no finger is down."""
         return not self.ids
 
+    def take_release(self):
+        """True once after a completed hold is lifted without a cancel."""
+        released, self.released = self.released, False
+        return released
+
     def due(self, t):
         """(u, v) if the hold is complete at time t, once."""
         if self.spent or self.start is None or t - self.start[0] < HOLD:
             return None
-        self.spent = True
+        self.spent = self.held = True
         _, x, y = self.start
         u = (x - self.xr[0]) / (self.xr[1] - self.xr[0])
         v = (y - self.yr[0]) / (self.yr[1] - self.yr[0])
@@ -326,10 +341,13 @@ def main():
                     if DEBUG:
                         log("hold at %.3f,%.3f -> %s" % (point[0], point[1], pending or "no browser there"))
                 # Chromium drops pointer input while a touch is down: the click
-                # goes when the finger lifts.
-                if pending and press.lifted():
+                # goes when the finger lifts, unless the hold turned into a drag
+                # or a pinch first.
+                released = press.take_release()
+                if pending and released:
                     if not hypr.right_click(*pending):
                         log("the right click failed")
+                if released or press.lifted():
                     pending = None
         except OSError as e:
             log(f"{node}: {e}; looking again")
