@@ -14,6 +14,8 @@ import "HomeModel.js" as HomeModel
 // at all and doesn't ask for the position either.
 Item {
   id: widget
+  // The home screen's catalog (Home.qml's tr), English without a home.
+  function tr(key, english) { return home ? home.tr(key, english) : english }
 
   property var home: null
   property var entry: null
@@ -50,7 +52,7 @@ Item {
     xhr.onreadystatechange = function() {
       if (xhr.readyState !== XMLHttpRequest.DONE) return
       var parsed = xhr.status === 200 ? HomeModel.parseForecast(xhr.responseText) : null
-      if (!parsed) { widget.failure = "Weather unavailable"; return }
+      if (!parsed) { widget.failure = widget.tr("weather.unavailable", "Weather unavailable"); return }
       widget.failure = ""
       widget.forecast = parsed
       if (widget.home) widget.home.setWidgetCache(widget.entry.id, { key: widget.requestKey, at: Date.now(), data: parsed })
@@ -71,7 +73,7 @@ Item {
   // Shown again: refresh() asks only when the cached answer is 30 minutes old.
   onShownChanged: if (shown) refresh(false)
 
-  readonly property var look: forecast ? HomeModel.weatherText(forecast.code) : ({ icon: "󰖐", text: "" })
+  readonly property var look: forecast ? HomeModel.weatherText(forecast.code, widget.home ? widget.home.tr : null) : ({ icon: "󰖐", text: "" })
   readonly property string unit: config.units === "fahrenheit" ? "°F" : "°C"
 
   // Not set up: say what it would do and open the settings.
@@ -95,7 +97,7 @@ Item {
       visible: widget.height > 90
       horizontalAlignment: Text.AlignHCenter
       textFormat: Text.PlainText
-      text: "Tap to turn it on. Uses open-meteo.com."
+      text: widget.tr("weather.tapToTurnOn", "Tap to turn it on. Uses open-meteo.com.")
       color: widget.dim
       font.family: Style.font.family
       font.pixelSize: Style.font.body
@@ -124,8 +126,8 @@ Item {
       Text {
         textFormat: Text.PlainText
         text: widget.forecast ? widget.forecast.temperature + widget.unit
-          : widget.failure || (!widget.coords && geo.failure ? geo.failure + ". Tap to name a place."
-            : !widget.coords ? "Finding your location…" : "…")
+          : widget.failure || (!widget.coords && geo.failure ? widget.tr("weather.tapToName", "%1. Tap to name a place.").replace("%1", geo.failure)
+            : !widget.coords ? widget.tr("weather.finding", "Finding your location…") : "…")
         color: widget.fg
         font.family: Style.font.family
         font.pixelSize: widget.forecast ? Style.font.displayLarge : Style.font.body
@@ -133,7 +135,7 @@ Item {
       Text {
         textFormat: Text.PlainText
         visible: !!widget.forecast
-        text: widget.forecast ? [widget.here ? "Your location" : widget.config.place, widget.look.text,
+        text: widget.forecast ? [widget.here ? widget.tr("weather.yourLocation", "Your location") : widget.config.place, widget.look.text,
           widget.forecast.high !== null ? "↑" + widget.forecast.high + "° ↓" + widget.forecast.low + "°" : ""]
           .filter(function(s) { return !!s }).join(" · ") : ""
         color: widget.dim

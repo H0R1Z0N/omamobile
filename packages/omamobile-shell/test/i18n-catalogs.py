@@ -9,7 +9,8 @@ Omarchy's Commons.Translations. For each plugin that has one:
   "tile." + id, are listed in DYNAMIC);
 - every other language's keys are in en.json, with the same %1-style holes
   and, for a plural entry, plural forms only;
-- a JS model's English fallback is en.json's text, so the node tests (which
+- an English fallback written beside a key (t or tr("key", "English"), in
+  QML or JS) is en.json's text, so the node tests (which
   run without a catalog) see what the phone shows in English.
 Run by test/all."""
 import json
@@ -21,12 +22,14 @@ here = pathlib.Path(__file__).resolve().parent
 plugins = here.parent / "plugins"
 
 LOOKUP = re.compile(r'(?:\.t|\.tn|\btr|\btrn|\bt)\(\s*"([A-Za-z][\w.-]*)"')
-FALLBACK = re.compile(r'\bt\(\s*"([A-Za-z][\w.-]*)",\s*"((?:[^"\\]|\\.)*)"')
+FALLBACK = re.compile(r'(?:\bt|\btr)\(\s*"([A-Za-z][\w.-]*)",\s*"((?:[^"\\]|\\.)*)"')
 HOLES = re.compile(r"%\d")
 PLURAL_FORMS = {"zero", "one", "two", "few", "many", "other"}
-# Keys built at run time: plugin -> {prefix: source of the ids}.
+# Keys built at run time: plugin -> {prefix: source of the ids}. A match is
+# one id, or a list of quoted ids.
 DYNAMIC = {
     "omamobile.quicksettings": {"tile.": ("TilesModel.js", re.compile(r'\{\s*id:\s*"([\w-]+)",\s*label:'))},
+    "omamobile.home": {"widget.": ("HomeModel.js", re.compile(r'var BASE_TYPES = \[([^\]]*)\]'))},
 }
 
 failures = []
@@ -55,15 +58,15 @@ for directory in sorted(plugins.glob("*/i18n")):
     for source in sources:
         text = source.read_text()
         used |= set(LOOKUP.findall(text))
-        if source.suffix == ".js":
-            for key, fallback in FALLBACK.findall(text):
-                want = english.get(key)
-                if isinstance(want, dict):
-                    want = want.get("other")
-                if want is not None and json.loads(f'"{fallback}"') != want:
-                    fail(f"{name}: {source.name}: {key}'s English {fallback!r} is not en.json's {want!r}")
+        for key, fallback in FALLBACK.findall(text):
+            want = english.get(key)
+            if isinstance(want, dict):
+                want = want.get("other")
+            if want is not None and json.loads(f'"{fallback}"') != want:
+                fail(f"{name}: {source.name}: {key}'s English {fallback!r} is not en.json's {want!r}")
     for prefix, (file, pattern) in DYNAMIC.get(name, {}).items():
-        used |= {prefix + i for i in pattern.findall((plugin / file).read_text())}
+        for match in pattern.findall((plugin / file).read_text()):
+            used |= {prefix + i for i in (re.findall(r'"([\w-]+)"', match) if '"' in match else [match])}
     for key in sorted(used - english.keys()):
         fail(f"{name}: {key} is looked up but not in en.json")
     for key in sorted(english.keys() - used):
