@@ -160,7 +160,7 @@ hs=plugins/omamobile.home/HomeSheets.qml
 grep -c 'onPatchChanged: sheets.settingsUnsaved = HomeModel.settingsChanged(patch, config)' "$hs" >/dev/null || fail "the settings sheet knows its unsaved edits"
 grep -c 'MouseArea { anchors.fill: parent; onClicked: sheets.requestClose() }' "$hs" >/dev/null || fail "a tap outside a sheet asks about unsaved settings"
 grep -c 'if (which === "settings" && settingsUnsaved) askDiscard()' "$hs" >/dev/null || fail "leaving unsaved settings asks first"
-grep -c 'label: "Discard changes"' "$hs" >/dev/null || fail "unsaved settings are dropped only by Discard changes"
+grep -c 'label: sheets.tr("settings.discard", "Discard changes")' "$hs" >/dev/null || fail "unsaved settings are dropped only by Discard changes"
 rc=0
 out=$(python3 -B test/home-unsaved.py 2>&1) || rc=$?
 if [[ $rc == 77 ]]; then
