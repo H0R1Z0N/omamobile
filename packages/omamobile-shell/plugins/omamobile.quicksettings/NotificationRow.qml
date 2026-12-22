@@ -16,6 +16,10 @@ import "Readable.js" as Readable
 Item {
   id: row
 
+  // Text in the language picked under Setup > Language (i18n/<code>.json).
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  function tr(key, english) { return strings.t(key, english) }
+
   // The quick-settings sheet: foreground, nowMs, openNotification(entry)
   // and forgetNotification(entry).
   property var host: null
@@ -88,7 +92,7 @@ Item {
       Text {
         width: parent.width
         textFormat: Text.PlainText
-        text: [row.entry.app, NotificationsModel.ago(row.entry.timestamp, row.host ? row.host.nowMs : Date.now())]
+        text: [row.entry.app, NotificationsModel.ago(row.entry.timestamp, row.host ? row.host.nowMs : Date.now(), row.tr)]
           .filter(function(part) { return !!part }).join(" · ")
         color: Qt.darker(row.foreground, 1.4)
         font.family: Style.font.family
