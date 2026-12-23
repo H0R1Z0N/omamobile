@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: 0BSD
+#
+# Omamobile build of squeekboard, the phone's on-screen keyboard.
+#
+# Arch Linux's squeekboard PKGBUILD, 1.43.1-6
+# (https://gitlab.archlinux.org/archlinux/packaging/packages/squeekboard),
+# with its two patches unchanged (0001, the systemd unit; 0002, the build
+# with Rust 1.98). Omamobile changes:
+#  - 0003-hold-a-key-for-its-alternates.patch: a layout's button may list
+#    `alternates`; held for 350 ms, the key shows them in a row above it,
+#    and sliding to one and lifting the finger types it, as on Android
+#    (accented letters: é è ê ë under e). Such a key types on release
+#    instead of on touch; keys without alternates are unchanged. The
+#    layouts omamobile-shell carries (squeekboard/generate) list them for
+#    every Latin-script language, which stock squeekboard refuses (its
+#    layout parser denies unknown fields), so omamobile-shell depends on
+#    this build. Drop it when upstream squeekboard has long press.
+#  - arch=(aarch64).
+#  - build(): Cargo.lock copied beside the Cargo.toml meson writes, so a
+#    builder with an empty cargo cache builds the locked crates (see there).
+#  - pkgrel 6.1: Arch Linux ARM's release plus .1, so it sorts above it;
+#    [omamobile] comes before [extra] in pacman.conf as well.
+
+pkgname=squeekboard
+pkgver=1.43.1
+pkgrel=6.1
+pkgdesc='An on-screen-keyboard input method for Wayland, with held keys for accented letters'
+arch=(aarch64)
+url='https://gitlab.gnome.org/World/Phosh/squeekboard'
+license=(GPL-3.0-or-later)
+depends=(
+  cairo
+  dconf
+  feedbackd
+  gdk-pixbuf2
+  glib2
+  glibc
+  gnome-desktop
+  gtk3
+  libgcc
+  libxkbcommon
+  pango
+  wayland
+)
+makedepends=(
+  git
+  glib2-devel
+  libbsd
+  meson
+  python-gobject
+  rust
+  wayland-protocols
+)
+optdepends=('python-gobject: squeekboard-entry command')
+conflicts=(stevia)
+provides=(phosh-osk-provider)
+source=(
+  "git+https://gitlab.gnome.org/World/Phosh/squeekboard.git#tag=v$pkgver"
+  0001-data-Add-systemd-unit-file.patch
+  0002-Fix-build-with-Rust-1.98.0.patch
+  0003-hold-a-key-for-its-alternates.patch
+)
+b2sums=(
+  2af3a0d790f71b04b682152fadc8fc6ffe8798da951936d84fa40362d3ccb38213239228b778428f5e01fd26cb9bde20ff8cc27550a2bfc565cd8657d58f489e
+  15a7e70056ab16a19630911ecebf04789e81159072e127d29fa3eb432615c07c1c9092119adefbf2da4f6dca8d1e4f155ba5fcca0280ec910aafd7343d1bbb70
+  7f1e9f3b89480a8ac4f5a46b452f536d58d03d11216fc04e1ddf7b61102283eff0abff837b3e2122240738ea674f93b3528cb492bfae24c20b6a49547d28a879
+  e206c658404d41f985596f32dd82928658156059845d068dfcc9f22dfb7cdf5c079e51b11ad73cc9d7776eb733b4e5d5dc44a29b42630c604e9898ed14632643
+)
+
+prepare() {
+  cd $pkgname
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
+
+  # Add systemd unit file for compatibility with GNOME 49
+  # https://gitlab.gnome.org/World/Phosh/squeekboard/-/merge_requests/712
+  git apply -3 ../0001-data-Add-systemd-unit-file.patch
+
+  # Rust 1.98.0 and later lint invalid_runtime_symbol_definitions
+  git apply -3 ../0002-Fix-build-with-Rust-1.98.0.patch
+
+  # Omamobile: a held key shows its alternates (accented letters)
+  git apply -3 ../0003-hold-a-key-for-its-alternates.patch
+}
+
+build() {
+  arch-meson $pkgname build --buildtype=release
+  # Omamobile: cargo builds from the Cargo.toml meson writes into build/,
+  # without the lock file, so offline it resolves the versions afresh from
+  # what prepare() fetched; pin-project-lite 0.2.15, the locked one, is
+  # yanked since, and with an empty cargo cache (a fresh builder) the build
+  # stopped there. The lock file beside it builds the locked versions.
+  cp $pkgname/Cargo.lock build/
+
+  CARGO_PROFILE_RELEASE_LTO=true \
+    CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+    CARGO_PROFILE_RELEASE_DEBUG=2 \
+    CARGO_PROFILE_RELEASE_STRIP=false \
+    CARGO_NET_OFFLINE=true \
+    meson compile -C build
+}
+
+check() {
+  # squeekboard's own tests (the Rust unit tests, with 0003's, and every
+  # built-in layout), then each layout omamobile-shell carries through the
+  # patched parser when the checkout is beside this package
+  meson test -C build --print-errorlogs
+  local carried=$startdir/../omamobile-shell/squeekboard/keyboards
+  if [[ -d $carried ]]; then
+    local f
+    while IFS= read -r -d '' f; do
+      build/release/test_layout "$f" >/dev/null || { echo "carried layout ${f#"$carried"/} fails" >&2; return 1; }
+    done < <(find "$carried" -name '*.yaml' -print0)
+  fi
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir" --no-rebuild
+}

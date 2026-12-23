@@ -1,0 +1,756 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: H0R1Z0N <5923207+H0R1Z0N@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 23:42:21 -0500
+Subject: [PATCH] Hold a key for its alternates
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A button may list alternates, space-separated like a row:
+
+    buttons:
+        e:
+            alternates: "é è ê ë"
+
+Each alternate is a button of its own (an entry in `buttons`, or a name
+that is its own text), so it gets an action, keycodes and a place in the
+keymap as any button does, and types through the input method or the
+virtual keyboard the same way.
+
+A button with alternates types when it is released instead of when it
+is pressed. Held for LONG_PRESS_MS (350 ms), its alternates pop up in a
+row above it, as wide as the key, centred on it and kept inside the
+layout; the first is picked. Sliding along the row picks another, with
+haptic feedback, and lifting the finger types the one picked. A key held
+on the top row gets its row in its own place. Buttons without alternates
+type on press as before, and a layout without the field is unchanged.
+
+Without a UI (the keyboard going away, squeek_layout_release_all_only),
+a held key types nothing.
+
+squeek_layout_depress and squeek_layout_drag now return whether a key
+with alternates went down, so the widget starts its timer, and
+squeek_layout_long_press shows the row. The alternates live in
+LayoutData by the held button's name, so Button is unchanged.
+
+Tests: the parser builds alternates with text and keycodes and keeps
+them off the views; the row's placement (centred, at the edges, no room
+above, more than fit) and the pick under the finger.
+---
+ eek/eek-gtk-keyboard.c       |  40 ++++++-
+ src/data/parsing.rs          |  63 ++++++++++
+ src/drawing.rs               |  23 +++-
+ src/layout.h                 |   6 +-
+ src/layout.rs                | 222 ++++++++++++++++++++++++++++++++++-
+ tests/layout_alternates.yaml |  13 ++
+ 6 files changed, 355 insertions(+), 12 deletions(-)
+ create mode 100644 tests/layout_alternates.yaml
+
+diff --git a/eek/eek-gtk-keyboard.c b/eek/eek-gtk-keyboard.c
+index 44a21cc..d3c27a9 100644
+--- a/eek/eek-gtk-keyboard.c
++++ b/eek/eek-gtk-keyboard.c
+@@ -43,6 +43,9 @@
+ 
+ #define SQUEEKBOARD_APP_ID "sm.puri.squeekboard"
+ 
++/* How long a key with alternates is held before they pop up */
++#define LONG_PRESS_MS 350
++
+ typedef struct _EekGtkKeyboardPrivate
+ {
+     EekRenderer *renderer; // owned, nullable
+@@ -59,6 +62,7 @@ typedef struct _EekGtkKeyboardPrivate
+     LfbEvent *event;
+ 
+     gulong kb_signal;
++    guint long_press_id; // the held key's timer; 0: none
+ } EekGtkKeyboardPrivate;
+ 
+ G_DEFINE_TYPE_WITH_PRIVATE (EekGtkKeyboard, eek_gtk_keyboard, GTK_TYPE_DRAWING_AREA)
+@@ -151,6 +155,30 @@ on_event_triggered (LfbEvent      *event,
+     }
+ }
+ 
++static gboolean
++on_long_press (gpointer data)
++{
++    EekGtkKeyboard *self = EEK_GTK_KEYBOARD (data);
++    EekGtkKeyboardPrivate *priv = eek_gtk_keyboard_get_instance_private (self);
++    priv->long_press_id = 0;
++    if (priv->keyboard) {
++        squeek_layout_long_press (priv->keyboard->layout, self);
++    }
++    return G_SOURCE_REMOVE;
++}
++
++/* A key with alternates went down (HOLDS): time its long press, else
++   forget any earlier one. */
++static void
++time_long_press (EekGtkKeyboard *self, gboolean holds)
++{
++    EekGtkKeyboardPrivate *priv = eek_gtk_keyboard_get_instance_private (self);
++    g_clear_handle_id (&priv->long_press_id, g_source_remove);
++    if (holds) {
++        priv->long_press_id = g_timeout_add (LONG_PRESS_MS, on_long_press, self);
++    }
++}
++
+ static void depress(EekGtkKeyboard *self,
+                     gdouble x, gdouble y, guint32 time)
+ {
+@@ -158,9 +186,10 @@ static void depress(EekGtkKeyboard *self,
+     if (!priv->keyboard) {
+         return;
+     }
+-    squeek_layout_depress(priv->keyboard->layout,
++    gboolean holds = squeek_layout_depress(priv->keyboard->layout,
+                           priv->submission,
+                           x, y, priv->render_geometry.widget_to_layout, time, self);
++    time_long_press (self, holds);
+ }
+ 
+ static void drag(EekGtkKeyboard *self,
+@@ -170,15 +199,20 @@ static void drag(EekGtkKeyboard *self,
+     if (!priv->keyboard) {
+         return;
+     }
+-    squeek_layout_drag(eekboard_context_service_get_keyboard(priv->eekboard_context)->layout,
++    gboolean holds = squeek_layout_drag(eekboard_context_service_get_keyboard(priv->eekboard_context)->layout,
+                        priv->submission,
+                        x, y, priv->render_geometry.widget_to_layout, time,
+                        priv->popover, priv->state_manager, self);
++    /* Slid onto another key with alternates: its own long press */
++    if (holds) {
++        time_long_press (self, TRUE);
++    }
+ }
+ 
+ static void release(EekGtkKeyboard *self, guint32 time)
+ {
+     EekGtkKeyboardPrivate *priv = eek_gtk_keyboard_get_instance_private (self);
++    g_clear_handle_id (&priv->long_press_id, g_source_remove);
+     if (!priv->keyboard) {
+         return;
+     }
+@@ -270,6 +304,7 @@ eek_gtk_keyboard_real_unmap (GtkWidget *self)
+     EekGtkKeyboardPrivate *priv =
+         eek_gtk_keyboard_get_instance_private (EEK_GTK_KEYBOARD (self));
+ 
++    g_clear_handle_id (&priv->long_press_id, g_source_remove);
+     if (priv->keyboard) {
+         squeek_layout_release_all_only(
+             priv->keyboard->layout,
+@@ -302,6 +337,7 @@ eek_gtk_keyboard_dispose (GObject *object)
+     EekGtkKeyboard        *self = EEK_GTK_KEYBOARD (object);
+     EekGtkKeyboardPrivate *priv = eek_gtk_keyboard_get_instance_private (self);
+ 
++    g_clear_handle_id (&priv->long_press_id, g_source_remove);
+     if (priv->kb_signal != 0) {
+         g_signal_handler_disconnect(priv->eekboard_context, priv->kb_signal);
+         priv->kb_signal = 0;
+diff --git a/src/data/parsing.rs b/src/data/parsing.rs
+index 7f0cb31..df49810 100644
+--- a/src/data/parsing.rs
++++ b/src/data/parsing.rs
+@@ -79,6 +79,11 @@ struct ButtonMeta {
+     icon: Option<String>,
+     /// The name of the outline. If not present, will be "default"
+     outline: Option<String>,
++    /// Buttons offered when this one is held, space-separated like a row:
++    /// "é è ê ë". Each is a button of its own (an entry in `buttons`, or a
++    /// name that is its own text). Holding the key shows them above it;
++    /// sliding picks one and lifting the finger types it.
++    alternates: Option<ButtonIds>,
+ }
+ 
+ #[derive(Debug, Deserialize, PartialEq, Clone)]
+@@ -165,6 +170,18 @@ impl Layout {
+         let button_names: HashSet<&str>
+             = HashSet::from_iter(button_names);
+ 
++        // The alternates of the buttons on view: buttons too, with actions
++        // and keycodes, so they type as any other button does.
++        let alternate_names: Vec<&str> = button_names.iter()
++            .filter_map(|name| self.buttons.get(*name))
++            .filter_map(|meta| meta.alternates.as_ref())
++            .flat_map(|alternates| alternates.split_ascii_whitespace())
++            .collect();
++        let shown_names = button_names.clone();
++        let button_names: HashSet<&str> = button_names.into_iter()
++            .chain(alternate_names.into_iter())
++            .collect();
++
+         let button_actions: Vec<(&str, crate::action::Action)>
+             = button_names.iter().map(|name| {(
+                 *name,
+@@ -250,6 +267,24 @@ impl Layout {
+                 )
+             }).collect();
+ 
++        let alternates: HashMap<String, Vec<layout::Button>> = shown_names.iter()
++            .filter_map(|name| {
++                let alternates = self.buttons.get(*name)?.alternates.as_ref()?;
++                let buttons: Vec<layout::Button> = alternates.split_ascii_whitespace()
++                    .map(|alternate| create_button(
++                        &self.buttons,
++                        &self.outlines,
++                        alternate,
++                        button_states_cache.get(alternate)
++                            .expect("Button state not created")
++                            .clone(),
++                        &mut warning_handler,
++                    ))
++                    .collect();
++                if buttons.is_empty() { None } else { Some((name.to_string(), buttons)) }
++            })
++            .collect();
++
+         // Center views on the same point.
+         let views = {
+             let total_size = layout::View::calculate_super_size(
+@@ -271,6 +306,7 @@ impl Layout {
+         (
+             Ok(layout::LayoutParseData {
+                 views: views,
++                alternates,
+                 keymaps: keymaps.into_iter().map(|keymap_str|
+                     CString::new(keymap_str)
+                         .expect("Invalid keymap string generated")
+@@ -582,6 +618,7 @@ mod tests {
+                         modifier: None,
+                         label: Some("test".into()),
+                         outline: None,
++                        alternates: None,
+                     }
+                 },
+                 outlines: hashmap!{
+@@ -630,6 +667,31 @@ mod tests {
+         }
+     }
+     
++    /// A held key's alternates: buttons with text and keycodes of their
++    /// own, each with its own label if it has one; a key with none has no
++    /// entry
++    #[test]
++    fn test_layout_alternates() {
++        let out = Layout::from_file(path_from_root("tests/layout_alternates.yaml"))
++            .unwrap()
++            .build(ProblemPanic).0
++            .unwrap();
++        let alternates = &out.alternates["e"];
++        assert_eq!(alternates.len(), 4);
++        assert_eq!(
++            alternates[0].action,
++            crate::action::Action::Submit {
++                text: Some(CString::new("é").unwrap()),
++                keys: vec!(crate::action::KeySym("U00E9".into())),
++            },
++        );
++        assert_eq!(alternates[0].keycodes.len(), 1);
++        assert_eq!(alternates[1].label, crate::layout::Label::Text(CString::new("grave").unwrap()));
++        assert!(out.alternates.get("w").is_none());
++        // they're not on any view
++        assert_eq!(out.views["base"].1.get_rows()[0].1.get_buttons().len(), 2);
++    }
++
+     #[test]
+     fn test_layout_punctuation() {
+         let out = Layout::from_file(path_from_root("tests/layout_key1.yaml"))
+@@ -715,6 +777,7 @@ mod tests {
+                         modifier: None,
+                         label: Some("test".into()),
+                         outline: None,
++                        alternates: None,
+                     }
+                 },
+                 ".",
+diff --git a/src/drawing.rs b/src/drawing.rs
+index a7c42bf..1ed036c 100644
+--- a/src/drawing.rs
++++ b/src/drawing.rs
+@@ -4,7 +4,7 @@ use cairo;
+ 
+ use crate::action::{ Action, Modifier };
+ use crate::keyboard;
+-use crate::layout::{ Button, ButtonPosition, Label, LatchedState, Layout };
++use crate::layout::{ Button, ButtonPosition, Held, Label, LatchedState, Layout };
+ use crate::layout::c::{ Bounds, EekGtkKeyboard, Point };
+ use crate::submission::c::Submission as CSubmission;
+ 
+@@ -109,7 +109,26 @@ mod c {
+                     state.pressed, locked,
+                 );
+             }
+-        })
++        });
++
++        // A held button's alternates, over the keys above it, the one
++        // under the finger pressed
++        if let Some(Held { button, popup: Some(popup) }) = &layout.state.held {
++            if let Some(alternates) = layout.shape.get_alternates(button) {
++                for (index, alternate) in alternates.iter().enumerate().take(popup.count) {
++                    let mut alternate = alternate.clone();
++                    alternate.size = popup.size.clone();
++                    render_button_at_position(
++                        renderer, &cr,
++                        popup.position_of(index),
++                        &alternate,
++                        if index == popup.selected { keyboard::PressType::Pressed }
++                        else { keyboard::PressType::Released },
++                        LockedStyle::Free,
++                    );
++                }
++            }
++        }
+     }
+     
+     #[no_mangle]
+diff --git a/src/layout.h b/src/layout.h
+index 9d11650..b88472b 100644
+--- a/src/layout.h
++++ b/src/layout.h
+@@ -47,18 +47,20 @@ void squeek_layout_release(struct squeek_layout *layout,
+ void squeek_layout_release_all_only(struct squeek_layout *layout,
+                                     struct submission *submission,
+                                     uint32_t timestamp);
+-void squeek_layout_depress(struct squeek_layout *layout,
++uint8_t squeek_layout_depress(struct squeek_layout *layout,
+                            struct submission *submission,
+                            double x_widget, double y_widget,
+                            struct transformation widget_to_layout,
+                            uint32_t timestamp, EekGtkKeyboard *ui_keyboard);
+-void squeek_layout_drag(struct squeek_layout *layout,
++uint8_t squeek_layout_drag(struct squeek_layout *layout,
+                         struct submission *submission,
+                         double x_widget, double y_widget,
+                         struct transformation widget_to_layout,
+                         uint32_t timestamp, struct squeek_popover *popover,
+                         struct squeek_state_manager *state,
+                         EekGtkKeyboard *ui_keyboard);
++uint8_t squeek_layout_long_press(struct squeek_layout *layout,
++                                 EekGtkKeyboard *ui_keyboard);
+ void squeek_layout_draw_all_changed(struct squeek_layout *layout, EekRenderer* renderer, cairo_t     *cr, struct submission *submission);
+ void squeek_draw_layout_base_view(struct squeek_layout *layout, EekRenderer* renderer, cairo_t     *cr);
+ #endif
+diff --git a/src/layout.rs b/src/layout.rs
+index 75a5c94..c88111e 100644
+--- a/src/layout.rs
++++ b/src/layout.rs
+@@ -287,10 +287,11 @@ pub mod c {
+             widget_to_layout: Transformation,
+             time: u32,
+             ui_keyboard: EekGtkKeyboard,
+-        ) {
++        ) -> u8 {
+             let layout = unsafe { &mut *layout };
+             let submission = submission.clone_ref();
+             let mut submission = submission.borrow_mut();
++            let mut holds = false;
+             let point = widget_to_layout.forward(
+                 Point { x: x_widget, y: y_widget }
+             );
+@@ -303,7 +304,7 @@ pub mod c {
+                     row,
+                     position_in_row,
+                 };
+-                seat::handle_press_key(
++                holds = seat::handle_press_key(
+                     layout,
+                     &mut submission,
+                     Timestamp(time),
+@@ -315,6 +316,34 @@ pub mod c {
+                     eek_gtk_keyboard_emit_feedback(ui_keyboard);
+                 }
+             };
++            holds as u8
++        }
++
++        /// The held button's long press: its alternates pop up. Returns 1
++        /// when they did (nothing is held any more: 0).
++        #[no_mangle]
++        pub extern "C"
++        fn squeek_layout_long_press(
++            layout: *mut Layout,
++            ui_keyboard: EekGtkKeyboard,
++        ) -> u8 {
++            let layout = unsafe { &mut *layout };
++            let button = match &layout.state.held {
++                Some(Held { button, popup: None }) => button.clone(),
++                _ => return 0,
++            };
++            let popup = layout.shape.place_popup(&button);
++            let shown = popup.is_some();
++            if let Some(held) = layout.state.held.as_mut() {
++                held.popup = popup;
++            }
++            if shown {
++                drawing::queue_redraw(ui_keyboard);
++                unsafe {
++                    eek_gtk_keyboard_emit_feedback(ui_keyboard);
++                }
++            }
++            shown as u8
+         }
+ 
+         // FIXME: this will work funny
+@@ -331,11 +360,26 @@ pub mod c {
+             popover: actors::popover::c::Actor,
+             app_state: receiver::c::State,
+             ui_keyboard: EekGtkKeyboard,
+-        ) {
++        ) -> u8 {
+             let time = Timestamp(time);
+             let layout = unsafe { &mut *layout };
+             let submission = submission.clone_ref();
+             let mut submission = submission.borrow_mut();
++            let mut holds = false;
++            // While alternates are up, the finger picks among them and
++            // nothing else.
++            if let Some(Held { popup: Some(popup), .. }) = layout.state.held.as_mut() {
++                let point = widget_to_layout.forward(Point { x: x_widget, y: y_widget });
++                let selected = popup.index_at(point.x);
++                if selected != popup.selected {
++                    popup.selected = selected;
++                    drawing::queue_redraw(ui_keyboard);
++                    unsafe {
++                        eek_gtk_keyboard_emit_feedback(ui_keyboard);
++                    }
++                }
++                return 0;
++            }
+             // We only need to query state here, not update.
+             // A copy is enough.
+             let popover_state = popover.clone_owned();
+@@ -379,7 +423,7 @@ pub mod c {
+                         row,
+                         position_in_row,
+                     };
+-                    seat::handle_press_key(
++                    holds = seat::handle_press_key(
+                         layout,
+                         &mut submission,
+                         time,
+@@ -403,6 +447,7 @@ pub mod c {
+                 }
+             }
+             drawing::queue_redraw(ui_keyboard);
++            holds as u8
+         }
+ 
+         #[cfg(test)]
+@@ -735,6 +780,57 @@ pub struct LayoutState {
+     /// Latched/locked appearance is derived from current view
+     /// and button metadata.
+     pub active_buttons: ActiveButtons,
++    /// A pressed button with alternates. It types when released, unless
++    /// it was held long enough for its alternates to pop up.
++    pub held: Option<Held>,
++}
++
++/// A button with alternates, pressed and not typed yet
++#[derive(Clone, Debug, PartialEq)]
++pub struct Held {
++    pub button: ButtonPosition,
++    pub popup: Option<Popup>,
++}
++
++/// The alternates of a held button, in a row above it
++#[derive(Clone, Debug, PartialEq)]
++pub struct Popup {
++    /// Top left corner of the first alternate, in layout coordinates
++    pub origin: c::Point,
++    /// The size of each alternate
++    pub size: Size,
++    pub count: usize,
++    pub selected: usize,
++}
++
++impl Popup {
++    /// Centred above the key, kept inside the layout's width; on the key's
++    /// own row when there is no room above.
++    pub fn place(key_origin: c::Point, key_size: &Size, count: usize, layout_size: &Size) -> Popup {
++        let count = cmp::max(count, 1);
++        let width = f64::min(key_size.width, layout_size.width / count as f64);
++        let total = width * count as f64;
++        let centred = key_origin.x + key_size.width / 2.0 - total / 2.0;
++        let x = f64::max(0.0, f64::min(centred, layout_size.width - total));
++        let above = key_origin.y - key_size.height;
++        Popup {
++            origin: c::Point { x, y: if above < 0.0 { key_origin.y } else { above } },
++            size: Size { width, height: key_size.height },
++            count,
++            selected: 0,
++        }
++    }
++
++    /// The alternate under X (layout coordinates), the nearest one when
++    /// the finger is past either end
++    pub fn index_at(&self, x: f64) -> usize {
++        let i = ((x - self.origin.x) / self.size.width).floor();
++        if i < 0.0 { 0 } else { cmp::min(i as usize, self.count - 1) }
++    }
++
++    pub fn position_of(&self, index: usize) -> c::Point {
++        c::Point { x: self.origin.x + self.size.width * index as f64, y: self.origin.y }
++    }
+ }
+ 
+ /// A builder structure for picking up layout data from storage
+@@ -742,6 +838,8 @@ pub struct LayoutParseData {
+     /// Point is the offset within the panel
+     /// (transformed to layout's coordinate space).
+     pub views: HashMap<String, (c::Point, View)>,
++    /// The buttons a held button offers, by the held button's name
++    pub alternates: HashMap<String, Vec<Button>>,
+     /// xkb keymaps applicable to the contained keys
+     pub keymaps: Vec<CString>,
+     pub margins: Margins,
+@@ -758,6 +856,8 @@ pub struct LayoutData {
+     // and keys should be owned by a dedicated non-UI-State?
+     /// Point is the offset within the layout
+     pub views: HashMap<String, (c::Point, View)>,
++    /// The buttons a held button offers, by the held button's name
++    pub alternates: HashMap<String, Vec<Button>>,
+ 
+     // Non-UI stuff
+     /// xkb keymaps applicable to the contained keys. Unchangeable
+@@ -782,6 +882,20 @@ impl LayoutData {
+         Some(key)
+     }
+ 
++    /// The alternates of the button at BUTTON, if it has any
++    pub fn get_alternates(&self, button: &ButtonPosition) -> Option<&Vec<Button>> {
++        let name = self.get_button(button)?.name.to_str().ok()?;
++        self.alternates.get(name).filter(|a| !a.is_empty())
++    }
++
++    /// Where the alternates of the button at BUTTON pop up
++    fn place_popup(&self, button: &ButtonPosition) -> Option<Popup> {
++        let count = self.get_alternates(button)?.len();
++        let (view_offset, view) = self.views.get(&button.view)?;
++        let (place, key) = procedures::find_button_place(view, (button.row, button.position_in_row))?;
++        Some(Popup::place(view_offset.clone() + place, &key.size, count, &self.calculate_inner_size()))
++    }
++
+     fn find_button_place(&self, button: &ButtonPosition) -> Option<procedures::Place> {
+         let (_, view) = self.views.get(&button.view)?;
+         procedures::find_button_place(view, (button.row, button.position_in_row))
+@@ -864,6 +978,7 @@ impl Layout {
+             shape: LayoutData {
+                 kind,
+                 views: data.views,
++                alternates: data.alternates,
+                 keymaps: data.keymaps,
+                 margins: data.margins,
+                 purpose,
+@@ -872,6 +987,7 @@ impl Layout {
+                 current_view: "base".to_owned(),
+                 view_latched: LatchedState::Not,
+                 active_buttons: ActiveButtons(HashMap::new()),
++                held: None,
+             },
+         }
+     }
+@@ -1101,6 +1217,17 @@ mod seat {
+         button_pos: &ButtonPosition,
+     ) {
+         let button = shape.get_button(button_pos).unwrap();
++        press_button(submission, time, button_pos, button);
++    }
++
++    /// Sends the press of BUTTON, as the key at BUTTON_POS
++    /// (a held key's alternate is sent as the held key)
++    fn press_button(
++        submission: &mut Submission,
++        time: Timestamp,
++        button_pos: &ButtonPosition,
++        button: &Button,
++    ) {
+         let action = button.action.clone();
+         match action {
+             Action::Submit {
+@@ -1131,14 +1258,21 @@ mod seat {
+         };
+     }
+     
++    /// True when the button has alternates: it is held, and types on
++    /// release (the caller starts the long-press timer)
+     pub fn handle_press_key(
+         layout: &mut Layout,
+         submission: &mut Submission,
+         time: Timestamp,
+         button_pos: &ButtonPosition,
+-    ) {
++    ) -> bool {
++        let holds = layout.shape.get_alternates(button_pos).is_some();
+         // Send messages
+-        handle_press_key_cleaner(&layout.shape, submission, time, button_pos);
++        if holds {
++            layout.state.held = Some(Held { button: button_pos.clone(), popup: None });
++        } else {
++            handle_press_key_cleaner(&layout.shape, submission, time, button_pos);
++        }
+     
+         // Update state
+         let find = layout.state.active_buttons.get(button_pos);
+@@ -1153,6 +1287,7 @@ mod seat {
+                 KeyState { pressed: PressType::Pressed },
+             );
+         }
++        holds
+     }
+ 
+     fn handle_release_key_cleaner(
+@@ -1234,6 +1369,34 @@ mod seat {
+         manager: Option<(&actors::popover::State, receiver::State)>,
+         button_pos: &ButtonPosition,
+     ) {
++        let held = match &layout.state.held {
++            Some(held) if &held.button == button_pos => layout.state.held.take(),
++            _ => None,
++        };
++        if let Some(held) = held {
++            // Typed now: the alternate picked, or the key itself if its
++            // alternates never came up. Without a UI (the keyboard going
++            // away), nothing.
++            if ui.is_some() {
++                let button = match &held.popup {
++                    Some(popup) => layout.shape.get_alternates(button_pos)
++                        .and_then(|alternates| alternates.get(popup.selected)),
++                    None => layout.shape.get_button(button_pos),
++                }.cloned();
++                if let Some(button) = button {
++                    press_button(submission, time, button_pos, &button);
++                    submission.handle_release(button_pos.into(), time);
++                    layout.apply_view_transition(&button.action);
++                }
++            }
++            if let Presence::Missing = layout.state.active_buttons.remove(&button_pos) {
++                log_print!(
++                    logging::Level::Bug,
++                    "No button to remove from pressed list: {:?}", button_pos
++                );
++            }
++            return;
++        }
+         // Send events
+         let action = handle_release_key_cleaner(
+             &layout.shape,
+@@ -1275,6 +1438,45 @@ mod test {
+         }
+     }
+ 
++    #[test]
++    fn popup_centred_above() {
++        let key = Size { width: 10.0, height: 20.0 };
++        let layout = Size { width: 100.0, height: 80.0 };
++        let p = Popup::place(c::Point { x: 45.0, y: 40.0 }, &key, 3, &layout);
++        assert_eq!(p.origin, c::Point { x: 35.0, y: 20.0 });
++        assert_eq!(p.size, key);
++        assert_eq!(p.selected, 0);
++        assert_eq!(p.position_of(2), c::Point { x: 55.0, y: 20.0 });
++    }
++
++    #[test]
++    fn popup_kept_inside() {
++        let key = Size { width: 10.0, height: 20.0 };
++        let layout = Size { width: 100.0, height: 80.0 };
++        // at the left and right edges
++        assert_eq!(Popup::place(c::Point { x: 0.0, y: 40.0 }, &key, 5, &layout).origin.x, 0.0);
++        assert_eq!(Popup::place(c::Point { x: 90.0, y: 40.0 }, &key, 5, &layout).origin.x, 50.0);
++        // no room above: on the key's own row
++        assert_eq!(Popup::place(c::Point { x: 40.0, y: 0.0 }, &key, 2, &layout).origin.y, 0.0);
++        // more than fit: narrower, filling the width
++        let wide = Popup::place(c::Point { x: 40.0, y: 40.0 }, &key, 20, &layout);
++        assert_eq!(wide.origin.x, 0.0);
++        assert_eq!(wide.size.width, 5.0);
++    }
++
++    #[test]
++    fn popup_index_at() {
++        let key = Size { width: 10.0, height: 20.0 };
++        let layout = Size { width: 100.0, height: 80.0 };
++        let p = Popup::place(c::Point { x: 45.0, y: 40.0 }, &key, 3, &layout);
++        assert_eq!(p.index_at(36.0), 0);
++        assert_eq!(p.index_at(50.0), 1);
++        assert_eq!(p.index_at(64.0), 2);
++        // past either end: the nearest
++        assert_eq!(p.index_at(0.0), 0);
++        assert_eq!(p.index_at(99.0), 2);
++    }
++
+     #[test]
+     fn latch_lock_unlock() {
+         let action = Action::LockView {
+@@ -1341,9 +1543,11 @@ mod test {
+                 current_view: "base".into(),
+                 view_latched: LatchedState::Not,
+                 active_buttons: ActiveButtons(HashMap::new()),
++                held: None,
+             },
+             shape: LayoutData {
+                 keymaps: Vec::new(),
++                alternates: HashMap::new(),
+                 kind: ArrangementKind::Base,
+                 margins: Margins {
+                     top: 0.0,
+@@ -1421,9 +1625,11 @@ mod test {
+                 current_view: "base".into(),
+                 view_latched: LatchedState::Not,
+                 active_buttons: ActiveButtons(HashMap::new()),
++                held: None,
+             },
+             shape: LayoutData {
+                 keymaps: Vec::new(),
++                alternates: HashMap::new(),
+                 kind: ArrangementKind::Base,
+                 margins: Margins {
+                     top: 0.0,
+@@ -1492,9 +1698,11 @@ mod test {
+                 current_view: "base".into(),
+                 view_latched: LatchedState::Not,
+                 active_buttons: ActiveButtons(HashMap::new()),
++                held: None,
+             },
+             shape: LayoutData {
+                 keymaps: Vec::new(),
++                alternates: HashMap::new(),
+                 kind: ArrangementKind::Base,
+                 margins: Margins {
+                     top: 0.0,
+@@ -1601,6 +1809,7 @@ mod test {
+         ]);
+         let layout = LayoutData {
+             keymaps: Vec::new(),
++                alternates: HashMap::new(),
+             kind: ArrangementKind::Base,
+             // Lots of bottom margin
+             margins: Margins {
+@@ -1655,6 +1864,7 @@ mod test {
+         ]);
+         let layout = LayoutData {
+             keymaps: Vec::new(),
++                alternates: HashMap::new(),
+             kind: ArrangementKind::Base,
+             margins: Margins {
+                 top: 0.0,
+diff --git a/tests/layout_alternates.yaml b/tests/layout_alternates.yaml
+new file mode 100644
+index 0000000..606faa4
+--- /dev/null
++++ b/tests/layout_alternates.yaml
+@@ -0,0 +1,13 @@
++---
++# a held key's alternates
++views:
++    base:
++        - "e w"
++outlines:
++    default: { width: 10, height: 20 }
++
++buttons:
++    e:
++        alternates: "é è ê ë"
++    "è":
++        label: "grave"

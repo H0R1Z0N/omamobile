@@ -32,11 +32,18 @@ terminal row as well) and is left alone. The emoji, number and PIN layouts
 get no row: the emoji list has its own keys, and a PIN pad (the lock
 screen) must not start the microphone.
 
+Held letters (HELD): every Latin-script language file also gets an
+`alternates` list for each letter with accented forms, which squeekboard
+with packages/squeekboard's long-press patch shows when the key is held.
+Stock squeekboard refuses a layout with that field, so the package
+depends on the patched one.
+
 Needs PyYAML."""
 
 import os
 import re
 import sys
+import unicodedata
 
 import yaml
 
@@ -84,6 +91,100 @@ GREEK_HEADER = [
 def greek_row(view):
     return " ".join(ch + GREEK_SUFFIX for ch in GREEK_ACCENT_ROWS[view].split())
 SKIP_DIRS = {"emoji", "number", "pin"}
+
+# Held letters (squeekboard with packages/squeekboard's long-press patch): a
+# letter held offers its accented forms in a row above it, as phones do;
+# slide to one and lift to type it. Every language file written in Latin
+# letters gets the whole European set, its own language's letters first
+# (HELD_FIRST), the rest in HELD's order. Capitals in the shift views.
+# Not terminal/, email/ or url/ (a held key types on release, not on
+# touch, and there is nothing to accent there), and not Japanese (its
+# Latin keys are for romaji).
+HELD = {
+    "a": "à á â ä æ ã å ā ă ą",
+    "c": "ç ć č",
+    "d": "ď đ",
+    "e": "é è ê ë ē ė ę ě",
+    "g": "ğ",
+    "i": "î ï í ì ī į ı",
+    "l": "ł ľ ĺ",
+    "n": "ñ ń ň",
+    "o": "ô ö ó ò õ ø ō œ ő",
+    "r": "ř ŕ",
+    "s": "ß ś š ş ș",
+    "t": "ť ţ ț",
+    "u": "ù û ü ú ū ů ű ų",
+    "y": "ÿ ý",
+    "z": "ž ź ż",
+}
+# Each language's own letters, first under their key
+HELD_LANGUAGES = {
+    "fr": "à â æ ç é è ê ë î ï ô œ ù û ü ÿ",
+    "de": "ä ö ü ß",
+    "es": "á é í ñ ó ú ü",
+    "ca": "à ç é è í ï ó ò ú ü",
+    "it": "à è é ì ò ù",
+    "pt": "á â ã à ç é ê í ó ô õ ú",
+    "nl": "é ë ï ö ü",
+    "sv": "å ä ö é",
+    "da": "æ ø å é",
+    "fi": "ä ö å",
+    "pl": "ą ć ę ł ń ó ś ź ż",
+    "cs": "á č ď é ě í ň ó ř š ť ú ů ý ž",
+    "ro": "ă â î ș ț",
+    "tr": "ç ğ ı ö ş ü",
+    "hu": "á é í ó ö ő ú ü ű",
+    "sl": "č š ž",
+    "hr": "č ć đ š ž",
+    "eo": "ĉ ĝ ĥ ĵ ŝ ŭ",
+}
+# The layouts' languages (the files' base names, layout or layout+variant)
+HELD_FIRST = {
+    "fr": "fr", "fr+bepo": "fr", "be": "fr", "ca": "fr", "ch+fr": "fr",
+    "de": "de", "de+bone": "de", "de+neo": "de", "ch": "de", "ch+de": "de",
+    "es": "es", "es+cat": "ca", "it": "it", "it+fur": "it", "pt": "pt", "br": "pt",
+    "se": "sv", "dk": "da", "no": "da", "fi": "fi", "pl": "pl", "cz": "cs", "cz+qwerty": "cs",
+    "ro": "ro", "tr": "tr", "tr+f": "tr", "hu": "hu", "si": "sl", "rs+latin": "hr",
+    "rs+latinunicode": "hr", "epo": "eo",
+}
+HELD_HEADER = [
+    "# Also: a held letter offers its accented forms (`alternates`, which",
+    "# needs the long-press patch in packages/squeekboard).",
+]
+HELD_COMMENT = "# Held letters: their accented forms (packages/squeekboard)"
+HELD_MARK = " # held"
+HELD_LIMIT = 10
+
+
+def held_table(rel):
+    """{key: [alternates]} for the file REL, or {} when it gets none."""
+    if "/" in rel:
+        return {}
+    name = rel[:-len(".yaml")]
+    if name.endswith("_wide"):
+        name = name[:-len("_wide")]
+    if name.startswith("jp"):
+        return {}
+    first = HELD_LANGUAGES.get(HELD_FIRST.get(name, ""), "").split()
+    table = {key: rest.split() for key, rest in HELD.items()}
+    # a language's letter goes first under the key it's listed under, or
+    # under its base letter (ĉ under c, ĥ under h)
+    for c in reversed(first):
+        key = next((k for k, v in table.items() if c in v), None) or base_letter(c)
+        letters = table.setdefault(key, [])
+        if c in letters:
+            letters.remove(c)
+        letters.insert(0, c)
+    return {key: letters[:HELD_LIMIT] for key, letters in table.items()}
+
+
+def base_letter(c):
+    return unicodedata.normalize("NFD", c)[0]
+
+
+def upper(letters):
+    """The capitals of LETTERS, leaving out those with none of their own (ß)."""
+    return [c.upper() for c in letters if len(c.upper()) == 1 and c.upper() != c]
 
 
 def wanted(rel):
@@ -187,6 +288,34 @@ def generate(upstream, rel):
                 new += [pad + ch + GREEK_SUFFIX + ":", pad * 2 + 'outline: "%s"' % GREEK_OUTLINE, pad * 2 + 'text: "%s"' % ch]
         lines[last + 1:last + 1] = new
 
+    # held letters: an alternates line in the letter's entry, or an entry
+    table = held_table(rel)
+    shown = {str(k) for rows in data["views"].values() for row in rows for k in row.split()}
+    held = {}
+    for key, letters in table.items():
+        for name, alternates in ((key, letters), (key.upper(), upper(letters))):
+            # Turkish ı's capital is I itself
+            alternates = [c for c in alternates if c != name]
+            if name in shown and alternates:
+                held[name] = alternates
+    if len(held) >= 10:
+        start, last, indent = block(lines, "buttons")
+        pad = " " * indent
+        entry = re.compile(r'^%s("?)(.+?)\1:\s*(#.*)?$' % pad)
+        new = [pad + HELD_COMMENT]
+        for name, alternates in held.items():
+            value = pad * 2 + 'alternates: "%s"' % " ".join(alternates)
+            existing = [i for i in range(start + 1, last + 1)
+                        if entry.match(lines[i]) and entry.match(lines[i]).group(2) == name]
+            if existing:
+                lines.insert(existing[0] + 1, value)
+                last += 1
+            else:
+                new += [pad + '"%s":%s' % (name, HELD_MARK), value]
+        lines[last + 1:last + 1] = new
+    else:
+        held = {}
+
     # the globe key: a keysym for hypr/phone.lua instead of the popover
     globes = [i for i, line in enumerate(lines) if line.strip() == GLOBE_UPSTREAM]
     assert len(globes) == 1, (rel, "one show_prefs key", len(globes))
@@ -207,6 +336,8 @@ def generate(upstream, rel):
     ]
     if greek:
         header[-1:-1] = GREEK_HEADER
+    if held:
+        header[-1:-1] = HELD_HEADER
     out = "\n".join(header + lines)
     check = yaml.safe_load(out)
     for vname, rows in check["views"].items():
@@ -234,6 +365,8 @@ def strip(generated):
             continue
         if line.strip() == BUTTONS_COMMENT:
             skip = 4 * len(KEYS)
+            continue
+        if line.strip() == HELD_COMMENT or line.endswith(HELD_MARK) or line.lstrip().startswith("alternates: "):
             continue
         if line.strip() == GREEK_COMMENT:
             skip = 3 * sum(len(r.split()) for r in GREEK_ACCENT_ROWS.values())

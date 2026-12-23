@@ -7,6 +7,8 @@
 # opening squeekboard's popover. Made by
 # squeekboard/generate (change the generator, not this file). The row
 # sums to the widest row's 356.57: 2 x 106.971 + 2 x 71.314.
+# Also: a held letter offers its accented forms (`alternates`, which
+# needs the long-press patch in packages/squeekboard).
 # omamobile-setup-user links it into ~/.local/share/squeekboard/keyboards/.
 # Language: Esperanto
 ---
@@ -123,3 +125,72 @@ buttons:
         outline: "hide"
         keysym: "XF86Keyboard"
         label: "󰌏 Hide"
+    # Held letters: their accented forms (packages/squeekboard)
+    "a": # held
+        alternates: "à á â ä æ ã å ā ă ą"
+    "A": # held
+        alternates: "À Á Â Ä Æ Ã Å Ā Ă Ą"
+    "c": # held
+        alternates: "ĉ ç ć č"
+    "C": # held
+        alternates: "Ĉ Ç Ć Č"
+    "d": # held
+        alternates: "ď đ"
+    "D": # held
+        alternates: "Ď Đ"
+    "e": # held
+        alternates: "é è ê ë ē ė ę ě"
+    "E": # held
+        alternates: "É È Ê Ë Ē Ė Ę Ě"
+    "g": # held
+        alternates: "ĝ ğ"
+    "G": # held
+        alternates: "Ĝ Ğ"
+    "i": # held
+        alternates: "î ï í ì ī į ı"
+    "I": # held
+        alternates: "Î Ï Í Ì Ī Į"
+    "l": # held
+        alternates: "ł ľ ĺ"
+    "L": # held
+        alternates: "Ł Ľ Ĺ"
+    "n": # held
+        alternates: "ñ ń ň"
+    "N": # held
+        alternates: "Ñ Ń Ň"
+    "o": # held
+        alternates: "ô ö ó ò õ ø ō œ ő"
+    "O": # held
+        alternates: "Ô Ö Ó Ò Õ Ø Ō Œ Ő"
+    "r": # held
+        alternates: "ř ŕ"
+    "R": # held
+        alternates: "Ř Ŕ"
+    "s": # held
+        alternates: "ŝ ß ś š ş ș"
+    "S": # held
+        alternates: "Ŝ Ś Š Ş Ș"
+    "t": # held
+        alternates: "ť ţ ț"
+    "T": # held
+        alternates: "Ť Ţ Ț"
+    "u": # held
+        alternates: "ŭ ù û ü ú ū ů ű ų"
+    "U": # held
+        alternates: "Ŭ Ù Û Ü Ú Ū Ů Ű Ų"
+    "y": # held
+        alternates: "ÿ ý"
+    "Y": # held
+        alternates: "Ÿ Ý"
+    "z": # held
+        alternates: "ž ź ż"
+    "Z": # held
+        alternates: "Ž Ź Ż"
+    "j": # held
+        alternates: "ĵ"
+    "J": # held
+        alternates: "Ĵ"
+    "h": # held
+        alternates: "ĥ"
+    "H": # held
+        alternates: "Ĥ"
