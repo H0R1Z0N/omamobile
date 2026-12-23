@@ -65,6 +65,13 @@ Item {
   // ---------------------------------------------------------------- state
 
   // idle | starting | listening | transcribing | result | error
+  // The voice plugin's strings (i18n/<code>.json), in the language Omarchy
+  // is set to. trn: a plural, %1 filled with the count. Dictation itself
+  // uses Whisper's English models.
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  function tr(key, english) { return strings.t(key, english) }
+  function trn(key, count) { return strings.tn(key, count).replace("%1", count) }
+
   property string phase: "idle"
   // The bar started the recording under way (one started elsewhere, such
   // as a desktop hotkey, shows nothing).
@@ -181,7 +188,7 @@ Item {
   property string downloading: ""
   property string downloadText: ""
   property string modelError: ""
-  readonly property var modelRows: VoiceModel.modelRows(modelId, installed)
+  readonly property var modelRows: VoiceModel.modelRows(modelId, installed, root.tr)
   readonly property string modelsDir: Quickshell.env("HOME") + "/.local/share/voxtype/models"
 
   FileView {
@@ -202,7 +209,7 @@ Item {
   // The longest recording: Voxtype's [audio] max_duration_secs.
   property int maxSeconds: VoiceModel.MAX_SECONDS
   property string durationError: ""
-  readonly property var durationRows: VoiceModel.durationRows(maxSeconds)
+  readonly property var durationRows: VoiceModel.durationRows(maxSeconds, root.tr, root.trn)
 
   function chooseDuration(seconds) {
     if (seconds === maxSeconds || phase !== "idle") return
@@ -215,7 +222,7 @@ Item {
   Process {
     id: durationProc
     onExited: function(exitCode) {
-      if (exitCode !== 0) root.durationError = "Voxtype didn't take the new length (exit " + exitCode + ")."
+      if (exitCode !== 0) root.durationError = root.tr("error.length", "Voxtype didn't take the new length (exit %1).").replace("%1", exitCode)
     }
   }
 
@@ -236,7 +243,7 @@ Item {
     modelError = ""
     if (installed.indexOf(id) >= 0) { switchModel(id); return }
     downloading = id
-    downloadText = "Starting"
+    downloadText = root.tr("download.starting", "Starting")
     downloadProc.command = VoiceModel.downloadArgv(id)
     downloadProc.running = true
   }
@@ -261,14 +268,14 @@ Item {
       root.downloadText = ""
       root.refreshModels()
       if (exitCode === 0) root.switchModel(id)
-      else root.modelError = "The download stopped (exit " + exitCode + "). Check the connection and try again."
+      else root.modelError = root.tr("error.download", "The download stopped (exit %1). Check the connection and try again.").replace("%1", exitCode)
     }
   }
 
   Process {
     id: switchProc
     onExited: function(exitCode) {
-      if (exitCode !== 0) root.modelError = "Voxtype didn't take the model (exit " + exitCode + ")."
+      if (exitCode !== 0) root.modelError = root.tr("error.model", "Voxtype didn't take the model (exit %1).").replace("%1", exitCode)
     }
   }
 
@@ -480,7 +487,7 @@ Item {
   }
 
   function applyTranscript(text) {
-    var r = VoiceModel.afterRead(dest, text, settings.confirmSend)
+    var r = VoiceModel.afterRead(dest, text, settings.confirmSend, root.tr)
     if (r.phase === "error" && readTries < 4) {
       readTries++
       readTimer.restart()
@@ -547,14 +554,14 @@ Item {
     id: startProc
     onExited: function(exitCode) {
       if (exitCode !== 0 && root.phase === "starting")
-        root.fail("Voxtype isn't running. Start voxtype.service, or install it with Install > AI > Dictation.")
+        root.fail(root.tr("error.notRunning", "Voxtype isn't running. Start voxtype.service, or install it with Install > AI > Dictation."))
     }
   }
 
   Timer {
     id: startTimeout
     interval: 4000
-    onTriggered: if (root.phase === "starting") root.fail("Voxtype didn't start listening. Is voxtype.service running?")
+    onTriggered: if (root.phase === "starting") root.fail(root.tr("error.noStart", "Voxtype didn't start listening. Is voxtype.service running?"))
   }
 
   Timer {
@@ -690,12 +697,12 @@ Item {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             maxWidth: parent.width - timeRow.width - Style.spacing.lg
-            label: VoiceModel.destinationLabel(root.dest, root.agentName)
+            label: VoiceModel.destinationLabel(root.dest, root.agentName, root.tr)
             glyph: root.dest === "type" ? "󰌌" : root.dest === "copy" ? "󰆏" : root.dest === "search" ? "󰍉" : "󰚩"
             tone: root.phase === "result" ? root.warning : root.foreground
             open: root.chooserOpen
             enabled: root.busy
-            Accessible.name: "Destination: " + label + ". Change"
+            Accessible.name: root.tr("a11y.destination", "Destination: %1. Change").replace("%1", label)
             onTapped: root.chooserOpen = !root.chooserOpen
           }
 
@@ -724,7 +731,7 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               textFormat: Text.PlainText
               text: root.phase === "result" ? VoiceModel.clock(root.spoke) + " · " + VoiceModel.modelShort(root.modelId)
-                : root.busy ? VoiceModel.elapsedText(root.elapsed, root.maxSeconds) : ""
+                : root.busy ? VoiceModel.elapsedText(root.elapsed, root.maxSeconds, root.tr) : ""
               color: root.listening ? root.recording : root.foreground
               opacity: root.listening ? 1 : 0.7
               font.family: Style.font.family
@@ -755,7 +762,7 @@ Item {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
-            text: VoiceModel.statusText(root.phase)
+            text: VoiceModel.statusText(root.phase, root.tr)
             color: root.foreground
             opacity: 0.7
             font.family: Style.font.family
@@ -778,14 +785,14 @@ Item {
           maximumLineCount: 2
           elide: Text.ElideRight
           Accessible.role: Accessible.StaticText
-          Accessible.name: root.live.final ? "Sent: " + text : "So far: " + text
+          Accessible.name: root.live.final ? root.tr("a11y.sent", "Sent: %1").replace("%1", text) : root.tr("a11y.soFar", "So far: %1").replace("%1", text)
         }
 
         Text {
           width: parent.width
           visible: root.busy && text !== ""
           textFormat: Text.PlainText
-          text: VoiceModel.destinationHint(root.dest)
+          text: VoiceModel.destinationHint(root.dest, root.tr)
           color: root.foreground
           opacity: 0.8
           font.family: Style.font.family
@@ -807,8 +814,8 @@ Item {
               required property var modelData
               width: chooser.width
               objectName: "dest-" + modelData
-              title: VoiceModel.destinationLabel(modelData, root.agentName)
-              note: VoiceModel.destinationNote(modelData)
+              title: VoiceModel.destinationLabel(modelData, root.agentName, root.tr)
+              note: VoiceModel.destinationNote(modelData, root.tr)
               chosen: modelData === root.dest
               onTapped: root.choose(modelData)
             }
@@ -833,7 +840,7 @@ Item {
             color: root.foreground
             selectionColor: Style.selectionFillFor(root.foreground, Commons.Color.accent)
             selectedTextColor: root.foreground
-            placeholderText: "Say or type what to ask"
+            placeholderText: root.tr("result.placeholder", "Say or type what to ask")
             placeholderTextColor: Qt.darker(root.foreground, 1.6)
             font.family: Style.font.family
             font.pixelSize: Style.font.subtitle
@@ -854,7 +861,7 @@ Item {
           width: parent.width
           visible: root.phase === "result" && root.hasAgent
           glyph: "󰀦"
-          text: VoiceModel.permissionText(root.agentName)
+          text: VoiceModel.permissionText(root.agentName, root.tr)
           foreground: root.warning
         }
 
@@ -877,7 +884,7 @@ Item {
           SheetAction {
             objectName: "done"
             width: (parent.width - parent.spacing) * 2 / 3
-            label: root.phase === "transcribing" ? "Transcribing…" : "Done · " + VoiceModel.doneVerb(root.dest)
+            label: root.phase === "transcribing" ? root.tr("transcribing", "Transcribing…") : root.tr("doneVerb", "Done · %1").replace("%1", VoiceModel.doneVerb(root.dest, root.tr))
             primary: true
             tone: root.recording
             enabled: root.phase === "listening" || root.phase === "starting"
@@ -886,7 +893,7 @@ Item {
 
           SheetAction {
             width: (parent.width - parent.spacing) / 3
-            label: "Cancel"
+            label: root.tr("cancel", "Cancel")
             onTapped: root.cancel()
           }
         }
@@ -901,7 +908,7 @@ Item {
           SheetAction {
             objectName: "ask"
             width: (parent.width - parent.spacing * 2) / 3
-            label: root.hasAgent ? "Ask" : "Choose agent"
+            label: root.hasAgent ? root.tr("ask", "Ask") : root.tr("chooseAgent", "Choose agent")
             primary: true
             tone: root.warning
             enabled: !root.hasAgent || VoiceModel.cleanTranscript(editor.text).length > 0
@@ -910,13 +917,13 @@ Item {
 
           SheetAction {
             width: (parent.width - parent.spacing * 2) / 3
-            label: "Again"
+            label: root.tr("again", "Again")
             onTapped: root.again()
           }
 
           SheetAction {
             width: (parent.width - parent.spacing * 2) / 3
-            label: "Discard"
+            label: root.tr("discard", "Discard")
             onTapped: root.reset()
           }
         }
@@ -930,14 +937,14 @@ Item {
 
           SheetAction {
             width: (parent.width - parent.spacing) / 2
-            label: "Try again"
+            label: root.tr("tryAgain", "Try again")
             primary: true
             onTapped: root.again()
           }
 
           SheetAction {
             width: (parent.width - parent.spacing) / 2
-            label: "Close"
+            label: root.tr("close", "Close")
             onTapped: root.reset()
           }
         }
@@ -1008,7 +1015,7 @@ Item {
             anchors.right: settingsClose.left
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
-            text: "Voice"
+            text: root.tr("settings.title", "Voice")
             color: root.foreground
             font.family: Style.font.family
             font.pixelSize: Style.font.title
@@ -1022,7 +1029,7 @@ Item {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             glyph: "󰅖"
-            Accessible.name: "Close"
+            Accessible.name: root.tr("close", "Close")
             onTapped: root.dismissSettings()
           }
         }
@@ -1047,7 +1054,7 @@ Item {
             Text {
               width: parent.width
               textFormat: Text.PlainText
-              text: "Speech is turned into text on this phone. Nothing you say leaves it. To talk, hold the pill in an app, or the search bar on the home screen (double-tap the pill for the keyboard), or use the keyboard's Mic key or the Dictation tile."
+              text: root.tr("settings.intro", "Speech is turned into text on this phone. Nothing you say leaves it. To talk, hold the pill in an app, or the search bar on the home screen (double-tap the pill for the keyboard), or use the keyboard's Mic key or the Dictation tile.")
               color: root.foreground
               opacity: 0.8
               font.family: Style.font.family
@@ -1055,7 +1062,7 @@ Item {
               wrapMode: Text.Wrap
             }
 
-            SectionLabel { text: "Speech model" }
+            SectionLabel { text: root.tr("settings.model", "Speech model") }
 
             Repeater {
               model: root.modelRows
@@ -1064,10 +1071,10 @@ Item {
                 width: settingsColumn.width
                 objectName: "model-" + modelData.id
                 title: modelData.name
-                line: root.downloading === modelData.id ? modelData.size + " · downloading " + root.downloadText : modelData.line
+                line: root.downloading === modelData.id ? root.tr("model.downloading", "%1 · downloading %2").replace("%1", modelData.size).replace("%2", root.downloadText) : modelData.line
                 chosen: modelData.chosen
-                badge: modelData.chosen ? "In use" : root.downloading === modelData.id ? root.downloadText
-                  : modelData.downloaded ? "" : "Download"
+                badge: modelData.chosen ? root.tr("inUse", "In use") : root.downloading === modelData.id ? root.downloadText
+                  : modelData.downloaded ? "" : root.tr("download", "Download")
                 enabled: root.downloading === ""
                 onTapped: root.chooseModel(modelData.id)
               }
@@ -1081,7 +1088,7 @@ Item {
               urgent: true
             }
 
-            SectionLabel { text: "Longest recording" }
+            SectionLabel { text: root.tr("settings.length", "Longest recording") }
 
             Repeater {
               model: root.durationRows
@@ -1092,7 +1099,7 @@ Item {
                 title: modelData.name
                 line: modelData.line
                 chosen: modelData.chosen
-                badge: modelData.chosen ? "In use" : ""
+                badge: modelData.chosen ? root.tr("inUse", "In use") : ""
                 enabled: root.phase === "idle"
                 onTapped: root.chooseDuration(modelData.seconds)
               }
@@ -1106,11 +1113,11 @@ Item {
               urgent: true
             }
 
-            SectionLabel { text: "More" }
+            SectionLabel { text: root.tr("settings.more", "More") }
 
-            SettingRow { objectName: "setting-powerVolumeUp"; title: "Power + Volume Up"; note: "hold both to talk; not on the lock screen"; checked: root.settings.powerVolumeUp === true; onToggled: root.setSetting("powerVolumeUp", !checked) }
-            SettingRow { objectName: "setting-livePreview"; title: "Show words as you speak"; note: "a rough draft from the Fast model while you talk; your speech model writes the final text. Uses more battery while listening"; checked: root.settings.livePreview !== false; onToggled: root.setSetting("livePreview", !checked) }
-            SettingRow { objectName: "setting-confirmSend"; title: "Check before asking the agent"; note: "off: on the home screen, what you say goes to the agent as soon as it is text"; checked: root.settings.confirmSend === true; onToggled: root.setSetting("confirmSend", !checked) }
+            SettingRow { objectName: "setting-powerVolumeUp"; title: root.tr("setting.powerVolumeUp", "Power + Volume Up"); note: root.tr("setting.powerVolumeUp.note", "hold both to talk; not on the lock screen"); checked: root.settings.powerVolumeUp === true; onToggled: root.setSetting("powerVolumeUp", !checked) }
+            SettingRow { objectName: "setting-livePreview"; title: root.tr("setting.livePreview", "Show words as you speak"); note: root.tr("setting.livePreview.note", "a rough draft from the Fast model while you talk; your speech model writes the final text. Uses more battery while listening"); checked: root.settings.livePreview !== false; onToggled: root.setSetting("livePreview", !checked) }
+            SettingRow { objectName: "setting-confirmSend"; title: root.tr("setting.confirmSend", "Check before asking the agent"); note: root.tr("setting.confirmSend.note", "off: on the home screen, what you say goes to the agent as soon as it is text"); checked: root.settings.confirmSend === true; onToggled: root.setSetting("confirmSend", !checked) }
           }
         }
       }

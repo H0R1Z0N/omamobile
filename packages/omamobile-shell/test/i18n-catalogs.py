@@ -10,8 +10,9 @@ Omarchy's Commons.Translations. For each plugin that has one:
 - every other language's keys are in en.json, with the same %1-style holes
   and, for a plural entry, plural forms only;
 - an English fallback written beside a key (t or tr("key", "English"), in
-  QML or JS) is en.json's text, so the node tests (which
-  run without a catalog) see what the phone shows in English.
+  QML or JS, or a JS model's tn("key", n, "one", "other") for a plural) is
+  en.json's text, so the node tests (which run without a catalog) see what
+  the phone shows in English.
 Run by test/all."""
 import json
 import pathlib
@@ -21,8 +22,9 @@ import sys
 here = pathlib.Path(__file__).resolve().parent
 plugins = here.parent / "plugins"
 
-LOOKUP = re.compile(r'(?:\.t|\.tn|\btr|\btrn|\bt)\(\s*"([A-Za-z][\w.-]*)"')
+LOOKUP = re.compile(r'(?:\.t|\.tn|\btr|\btrn|\btn|\bt|\benglish\))\(\s*"([A-Za-z](?:[\w.-]*[\w-])?)"')
 FALLBACK = re.compile(r'(?:\bt|\btr)\(\s*"([A-Za-z][\w.-]*)",\s*"((?:[^"\\]|\\.)*)"')
+PLURAL_FALLBACK = re.compile(r'\btn\(\s*"([A-Za-z][\w.-]*)",[^"]*"((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)"\)')
 HOLES = re.compile(r"%\d")
 PLURAL_FORMS = {"zero", "one", "two", "few", "many", "other"}
 # Keys built at run time: plugin -> {prefix: source of the ids}. A match is
@@ -30,6 +32,7 @@ PLURAL_FORMS = {"zero", "one", "two", "few", "many", "other"}
 DYNAMIC = {
     "omamobile.quicksettings": {"tile.": ("TilesModel.js", re.compile(r'\{\s*id:\s*"([\w-]+)",\s*label:'))},
     "omamobile.home": {"widget.": ("HomeModel.js", re.compile(r'var BASE_TYPES = \[([^\]]*)\]'))},
+    "omamobile.fingerprint": {"finger.": ("SensorModel.js", re.compile(r'var FINGERS = \[([^\]]*)\]'))},
 }
 
 failures = []
@@ -64,6 +67,11 @@ for directory in sorted(plugins.glob("*/i18n")):
                 want = want.get("other")
             if want is not None and json.loads(f'"{fallback}"') != want:
                 fail(f"{name}: {source.name}: {key}'s English {fallback!r} is not en.json's {want!r}")
+        for key, one, other in PLURAL_FALLBACK.findall(text):
+            want = english.get(key)
+            have = {"one": json.loads(f'"{one}"'), "other": json.loads(f'"{other}"')}
+            if want is not None and want != have:
+                fail(f"{name}: {source.name}: {key}'s English {have!r} is not en.json's {want!r}")
     for prefix, (file, pattern) in DYNAMIC.get(name, {}).items():
         for match in pattern.findall((plugin / file).read_text()):
             used |= {prefix + i for i in (re.findall(r'"([\w-]+)"', match) if '"' in match else [match])}

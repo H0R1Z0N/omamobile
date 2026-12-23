@@ -35,6 +35,11 @@ Item {
   property string route: "earpiece"
   property var replies: []
 
+  // The strings, from the call plugin's catalog through Call.qml (English
+  // without it, as in test/call-render.qml).
+  property var translator: null
+  function tr(key, english) { return translator ? translator.tr(key, english) : english }
+
   signal answer()
   signal decline()
   signal hangup()
@@ -92,7 +97,7 @@ Item {
     Text {
       anchors.horizontalCenter: parent.horizontalCenter
       textFormat: Text.PlainText
-      text: CallModel.stateLabel(card.call, card.nowMs)
+      text: CallModel.stateLabel(card.call, card.nowMs, card.tr)
       color: card.foreground
       opacity: 0.8
       font.family: Style.font.family
@@ -163,7 +168,7 @@ Item {
       width: parent.width
       horizontalAlignment: Text.AlignHCenter
       textFormat: Text.PlainText
-      text: CallModel.title(card.call)
+      text: CallModel.title(card.call, card.tr)
       color: card.foreground
       font.family: Style.font.family
       font.pixelSize: 38
@@ -203,7 +208,7 @@ Item {
       y: card.wide ? track.y - height - 16 : 0
       visible: card.replies.length > 0 && !!card.call && card.call.number !== ""
       glyph: String.fromCodePoint(0xF0368)
-      label: "Reply"
+      label: card.tr("reply", "Reply")
       fill: Qt.rgba(card.foreground.r, card.foreground.g, card.foreground.b, 0.10)
       ink: card.foreground
       onTapped: card.showReplies = true
@@ -285,7 +290,7 @@ Item {
       anchors.top: track.bottom
       anchors.topMargin: 16
       textFormat: Text.PlainText
-      text: "Swipe up to answer · down to decline"
+      text: card.tr("swipeHint", "Swipe up to answer · down to decline")
       color: card.foreground
       opacity: 0.6
       font.family: Style.font.family
@@ -314,14 +319,14 @@ Item {
       Toggle {
         objectName: "muteToggle"
         glyph: 0xF036D
-        label: card.muted ? "Muted" : "Mute"
+        label: card.muted ? card.tr("muted", "Muted") : card.tr("mute", "Mute")
         on: card.muted
         onTapped: card.toggleMute()
       }
       Toggle {
         objectName: "speakerToggle"
         glyph: 0xF057E
-        label: "Speaker"
+        label: card.tr("speaker", "Speaker")
         on: card.route === "speaker"
         onTapped: card.toggleSpeaker()
       }
@@ -347,7 +352,7 @@ Item {
       anchors.top: endButton.bottom
       anchors.topMargin: 22
       textFormat: Text.PlainText
-      text: "Unlock to open Phone"
+      text: card.tr("unlockToOpen", "Unlock to open Phone")
       color: card.foreground
       opacity: 0.55
       font.family: Style.font.family
@@ -402,7 +407,7 @@ Item {
 
       Text {
         textFormat: Text.PlainText
-        text: "Decline and send"
+        text: card.tr("declineAndSend", "Decline and send")
         color: card.foreground
         opacity: 0.7
         font.family: Style.font.family
