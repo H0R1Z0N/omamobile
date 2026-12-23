@@ -7,6 +7,8 @@
 # opening squeekboard's popover. Made by
 # squeekboard/generate (change the generator, not this file). The row
 # sums to the widest row's 537.6: 2 x 161.28 + 2 x 107.52.
+# Also: a held letter offers its accented forms (`alternates`, which
+# needs the long-press patch in packages/squeekboard).
 # omamobile-setup-user links it into ~/.local/share/squeekboard/keyboards/.
 # Language: Portuguese
 # This layout-file is a copy of "br_wide.yaml"
@@ -138,3 +140,64 @@ buttons:
         outline: "hide"
         keysym: "XF86Keyboard"
         label: "󰌏 Hide"
+    # Held letters: their accented forms (packages/squeekboard)
+    "a": # held
+        alternates: "á â ã à ä æ å ā ă ą"
+    "A": # held
+        alternates: "Á Â Ã À Ä Æ Å Ā Ă Ą"
+    "c": # held
+        alternates: "ç ć č"
+    "C": # held
+        alternates: "Ç Ć Č"
+    "d": # held
+        alternates: "ď đ"
+    "D": # held
+        alternates: "Ď Đ"
+    "e": # held
+        alternates: "é ê è ë ē ė ę ě"
+    "E": # held
+        alternates: "É Ê È Ë Ē Ė Ę Ě"
+    "g": # held
+        alternates: "ğ"
+    "G": # held
+        alternates: "Ğ"
+    "i": # held
+        alternates: "í î ï ì ī į ı"
+    "I": # held
+        alternates: "Í Î Ï Ì Ī Į"
+    "l": # held
+        alternates: "ł ľ ĺ"
+    "L": # held
+        alternates: "Ł Ľ Ĺ"
+    "n": # held
+        alternates: "ñ ń ň"
+    "N": # held
+        alternates: "Ñ Ń Ň"
+    "o": # held
+        alternates: "ó ô õ ö ò ø ō œ ő"
+    "O": # held
+        alternates: "Ó Ô Õ Ö Ò Ø Ō Œ Ő"
+    "r": # held
+        alternates: "ř ŕ"
+    "R": # held
+        alternates: "Ř Ŕ"
+    "s": # held
+        alternates: "ß ś š ş ș"
+    "S": # held
+        alternates: "Ś Š Ş Ș"
+    "t": # held
+        alternates: "ť ţ ț"
+    "T": # held
+        alternates: "Ť Ţ Ț"
+    "u": # held
+        alternates: "ú ù û ü ū ů ű ų"
+    "U": # held
+        alternates: "Ú Ù Û Ü Ū Ů Ű Ų"
+    "y": # held
+        alternates: "ÿ ý"
+    "Y": # held
+        alternates: "Ÿ Ý"
+    "z": # held
+        alternates: "ž ź ż"
+    "Z": # held
+        alternates: "Ž Ź Ż"

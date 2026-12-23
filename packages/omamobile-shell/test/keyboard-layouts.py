@@ -29,7 +29,7 @@ ACTION_ROW = "Mic Paste Emoji Hide"
 ACTION_KEYSYMS = {"Mic": "XF86Dictate", "Paste": "XF86Paste",
                   "Emoji": "XF86EmojiPicker", "Hide": "XF86Keyboard"}
 GLOBE_KEYSYM = "XF86MediaLanguageMenu"
-BUTTON_FIELDS = {"label", "icon", "outline", "text", "keysym", "action", "modifier"}
+BUTTON_FIELDS = {"label", "icon", "outline", "text", "keysym", "action", "modifier", "alternates"}
 MODIFIERS = {"Control", "Shift", "Lock", "Alt", "Mod1", "Mod2", "Mod3", "Mod4", "Mod5"}
 
 xkb = None
@@ -93,6 +93,11 @@ for path in paths:
             fail(path, "button %s: modifier %r" % (bname, b["modifier"]))
         if strict and b.get("outline", "default") not in outlines:
             fail(path, "button %s: outline %r is defined" % (bname, b.get("outline")))
+        # packages/squeekboard's long press: alternates are buttons too, each
+        # a single character typed as text or a defined button
+        for alternate in str(b.get("alternates", "")).split():
+            if len(alternate) != 1 and alternate not in buttons:
+                fail(path, "button %s: alternate %r is one character or a defined button" % (bname, alternate))
     if buttons.get("preferences", {}).get("keysym") != GLOBE_KEYSYM:
         fail(path, "the globe key (preferences) sends %s" % GLOBE_KEYSYM)
     if any(b.get("action") == "show_prefs" for b in buttons.values()):
@@ -129,6 +134,39 @@ print("ok - %d layouts carry the action row" % len(paths))
 # keys that type their letter (dead keys for the tonos do not work: squeekboard
 # sends them as the characters, the app never composes them).
 GREEK_ACCENT_ROWS = {"base": "ά έ ή ί ό ύ ώ ϊ ϋ ΐ ΰ", "upper": "Ά Έ Ή Ί Ό Ύ Ώ Ϊ Ϋ « »"}
+
+
+# Held letters (packages/squeekboard's long press, squeekboard/generate's
+# HELD): every Latin-script language file offers the accented forms, its own
+# language's first, capitals in the shift view; Japanese, the terminal,
+# e-mail and URL layouts and the non-Latin ones offer none.
+def alternates(path):
+    data = yaml.safe_load(open(path, encoding="utf-8"))
+    return {str(k): str(v["alternates"]).split() for k, v in (data.get("buttons") or {}).items()
+            if isinstance(v, dict) and "alternates" in v}
+
+
+held = {}
+for path in sorted(glob.glob("squeekboard/keyboards/**/*.yaml", recursive=True)):
+    held[path[len("squeekboard/keyboards/"):]] = alternates(path)
+fr, de, us = held["fr.yaml"], held["de.yaml"], held["us.yaml"]
+if fr.get("e", [])[:4] != ["é", "è", "ê", "ë"] or fr.get("E", [])[:4] != ["É", "È", "Ê", "Ë"]:
+    fail("held letters", "French: é è ê ë first under a held e, capitals under E (%s)" % fr.get("e"))
+if fr.get("c", [])[:1] != ["ç"] or fr.get("o", [])[:2] != ["ô", "œ"]:
+    fail("held letters", "French: ç under c, ô œ first under o")
+if [de.get(k, [""])[0] for k in "aous"] != ["ä", "ö", "ü", "ß"]:
+    fail("held letters", "German: ä ö ü ß first under a o u s")
+if not us.get("e") or "é" not in us["e"]:
+    fail("held letters", "English (US) offers the accented letters too")
+if "ß" in (fr.get("S") or []) or any(k in held["tr.yaml"].get("I", []) for k in "I"):
+    fail("held letters", "no capital that isn't one (ß, Turkish ı)")
+none = [p for p in held if held[p] and (p.startswith(("terminal/", "email/", "url/", "jp")) or
+        p.split("_")[0].split(".")[0] in {"ru", "gr", "ua", "bg", "ara", "il", "th", "ge", "am", "by", "ir", "in+mal", "rs"})]
+if none:
+    fail("held letters", "no held letters in %s" % none)
+if sum(1 for p in held if held[p]) < 60:
+    fail("held letters", "every Latin-script language file has held letters (%d)" % sum(1 for p in held if held[p]))
+print("ok - held letters in %d layouts" % sum(1 for p in held if held[p]))
 
 
 def row_width(data, row):

@@ -7,6 +7,8 @@
 # opening squeekboard's popover. Made by
 # squeekboard/generate (change the generator, not this file). The row
 # sums to the widest row's 537.6: 2 x 161.28 + 2 x 107.52.
+# Also: a held letter offers its accented forms (`alternates`, which
+# needs the long-press patch in packages/squeekboard).
 # omamobile-setup-user links it into ~/.local/share/squeekboard/keyboards/.
 # Language: Czech (QWERTY)
 ---
@@ -136,3 +138,64 @@ buttons:
         outline: "hide"
         keysym: "XF86Keyboard"
         label: "󰌏 Hide"
+    # Held letters: their accented forms (packages/squeekboard)
+    "a": # held
+        alternates: "á à â ä æ ã å ā ă ą"
+    "A": # held
+        alternates: "Á À Â Ä Æ Ã Å Ā Ă Ą"
+    "c": # held
+        alternates: "č ç ć"
+    "C": # held
+        alternates: "Č Ç Ć"
+    "d": # held
+        alternates: "ď đ"
+    "D": # held
+        alternates: "Ď Đ"
+    "e": # held
+        alternates: "é ě è ê ë ē ė ę"
+    "E": # held
+        alternates: "É Ě È Ê Ë Ē Ė Ę"
+    "g": # held
+        alternates: "ğ"
+    "G": # held
+        alternates: "Ğ"
+    "i": # held
+        alternates: "í î ï ì ī į ı"
+    "I": # held
+        alternates: "Í Î Ï Ì Ī Į"
+    "l": # held
+        alternates: "ł ľ ĺ"
+    "L": # held
+        alternates: "Ł Ľ Ĺ"
+    "n": # held
+        alternates: "ň ñ ń"
+    "N": # held
+        alternates: "Ň Ñ Ń"
+    "o": # held
+        alternates: "ó ô ö ò õ ø ō œ ő"
+    "O": # held
+        alternates: "Ó Ô Ö Ò Õ Ø Ō Œ Ő"
+    "r": # held
+        alternates: "ř ŕ"
+    "R": # held
+        alternates: "Ř Ŕ"
+    "s": # held
+        alternates: "š ß ś ş ș"
+    "S": # held
+        alternates: "Š Ś Ş Ș"
+    "t": # held
+        alternates: "ť ţ ț"
+    "T": # held
+        alternates: "Ť Ţ Ț"
+    "u": # held
+        alternates: "ú ů ù û ü ū ű ų"
+    "U": # held
+        alternates: "Ú Ů Ù Û Ü Ū Ű Ų"
+    "y": # held
+        alternates: "ý ÿ"
+    "Y": # held
+        alternates: "Ý Ÿ"
+    "z": # held
+        alternates: "ž ź ż"
+    "Z": # held
+        alternates: "Ž Ź Ż"
