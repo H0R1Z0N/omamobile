@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Kana to kanji for the Japanese 12-key pad (omamobile.keyboard's
+FlickPad.qml), through anthy's library (the `anthy` package, optional).
+
+    omamobile-kana-kanji          read requests on stdin, one per line,
+                                  answer each with one line of JSON
+
+Requests:
+
+    convert かんじにへんかん
+        {"kana": "かんじにへんかん",
+         "segments": [{"kana": "かんじに", "candidates": ["漢字に", "感じに", ...]},
+                      {"kana": "へんかん", "candidates": ["変換", ...]}]}
+        anthy's segments (文節) with up to MAX_CANDIDATES conversions each,
+        best first. The pad offers the whole string at its best and the
+        first segment's candidates; picking one types it and keeps the
+        rest of the kana for the next conversion.
+    learn かんじに 漢字に
+        anthy's history learns that choice (~/.anthy), so it comes first
+        next time; answers {"ok": true}.
+
+Anything else, or kana anthy can't take, answers {"error": "..."}.
+Without libanthy it answers every request with {"error": "no anthy"}, and
+the pad types kana only.
+
+The process stays up: anthy_init reads the 24 MB dictionary once, so a
+conversion takes milliseconds. OMAMOBILE_ANTHY_LIB names the library and
+OMAMOBILE_ANTHY_DIR the dictionary directory (tests; the package's own
+/etc/anthy-conf is used otherwise)."""
+
+import ctypes
+import json
+import os
+import sys
+
+MAX_CANDIDATES = 24
+BUFFER = 1024
+UTF8 = 2
+NTH_UNCONVERTED = -1
+
+
+class ConvStat(ctypes.Structure):
+    _fields_ = [("nr_segment", ctypes.c_int)]
+
+
+class SegmentStat(ctypes.Structure):
+    _fields_ = [("nr_candidate", ctypes.c_int), ("seg_len", ctypes.c_int)]
+
+
+class Anthy:
+    def __init__(self):
+        lib = ctypes.CDLL(os.environ.get("OMAMOBILE_ANTHY_LIB", "libanthy.so.0"))
+        lib.anthy_create_context.restype = ctypes.c_void_p
+        lib.anthy_context_set_encoding.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.anthy_set_string.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        lib.anthy_get_stat.argtypes = [ctypes.c_void_p, ctypes.POINTER(ConvStat)]
+        lib.anthy_get_segment_stat.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(SegmentStat)]
+        lib.anthy_get_segment.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        lib.anthy_commit_segment.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+        lib.anthy_resize_segment.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+        lib.anthy_conf_override.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+        directory = os.environ.get("OMAMOBILE_ANTHY_DIR")
+        if directory:
+            directory = directory.rstrip("/") + "/"
+            lib.anthy_conf_override(b"ANTHYDIR", directory.encode())
+            lib.anthy_conf_override(b"DIC_FILE", (directory + "anthy.dic").encode())
+        if lib.anthy_init() != 0:
+            raise OSError("anthy_init failed")
+        self.lib = lib
+        self.context = lib.anthy_create_context()
+        if not self.context:
+            raise OSError("anthy_create_context failed")
+        lib.anthy_context_set_encoding(self.context, UTF8)
+
+    def segment_text(self, segment, candidate):
+        buffer = ctypes.create_string_buffer(BUFFER)
+        if self.lib.anthy_get_segment(self.context, segment, candidate, buffer, BUFFER) < 0:
+            return None
+        return buffer.value.decode("utf-8", "replace")
+
+    def set_string(self, kana):
+        if self.lib.anthy_set_string(self.context, kana.encode()) != 0:
+            raise ValueError("anthy can't convert that")
+        stat = ConvStat()
+        self.lib.anthy_get_stat(self.context, ctypes.byref(stat))
+        return stat.nr_segment
+
+    def segments(self, count):
+        out = []
+        for i in range(count):
+            stat = SegmentStat()
+            self.lib.anthy_get_segment_stat(self.context, i, ctypes.byref(stat))
+            candidates = []
+            for c in range(min(stat.nr_candidate, MAX_CANDIDATES)):
+                text = self.segment_text(i, c)
+                if text and text not in candidates:
+                    candidates.append(text)
+            out.append({"kana": self.segment_text(i, NTH_UNCONVERTED) or "", "candidates": candidates})
+        return out
+
+    def convert(self, kana):
+        return {"kana": kana, "segments": self.segments(self.set_string(kana))}
+
+    def learn(self, kana, text):
+        """Commit TEXT for KANA as one segment: anthy's history keeps it."""
+        count = self.set_string(kana)
+        # One segment over the whole kana: grow the first until it is.
+        for _ in range(len(kana)):
+            if count <= 1:
+                break
+            self.lib.anthy_resize_segment(self.context, 0, 1)
+            stat = ConvStat()
+            self.lib.anthy_get_stat(self.context, ctypes.byref(stat))
+            count = stat.nr_segment
+        if count != 1:
+            raise ValueError("not one segment")
+        stat = SegmentStat()
+        self.lib.anthy_get_segment_stat(self.context, 0, ctypes.byref(stat))
+        for c in range(stat.nr_candidate):
+            if self.segment_text(0, c) == text:
+                self.lib.anthy_commit_segment(self.context, 0, c)
+                return
+        raise ValueError("not a candidate")
+
+
+def answer(anthy, line):
+    verb, _, rest = line.partition(" ")
+    if anthy is None:
+        return {"error": "no anthy"}
+    try:
+        if verb == "convert" and rest:
+            return anthy.convert(rest)
+        if verb == "learn":
+            kana, _, text = rest.partition(" ")
+            if kana and text:
+                anthy.learn(kana, text)
+                return {"ok": True}
+    except ValueError as error:
+        return {"error": str(error)}
+    return {"error": "unknown request"}
+
+
+def main():
+    try:
+        anthy = Anthy()
+    except OSError as error:
+        print("omamobile-kana-kanji: " + str(error), file=sys.stderr)
+        anthy = None
+    for raw in sys.stdin:
+        line = raw.strip()
+        if line:
+            print(json.dumps(answer(anthy, line), ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()
