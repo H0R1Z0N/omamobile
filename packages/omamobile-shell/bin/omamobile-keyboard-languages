@@ -20,16 +20,20 @@ change-event handler). Its own popover switches by moving the chosen
 (kind, name) pair to the front and keeping the rest in order
 (src/popover.rs, set_layout); `set` does exactly that, so a switch here and
 one in squeekboard leave the same list. The names are the ones squeekboard's
-popover shows: xkeyboard-config's descriptions (gnome-desktop's XkbInfo reads
-the same evdev.xml), "layout+variant" for a variant.
+popover uses ("layout+variant" for a variant); the labels are each layout's
+own name (ENDONYMS: "Deutsch", "Русский"), and xkeyboard-config's English
+description (gnome-desktop's XkbInfo reads the same evdev.xml) for one that
+isn't there.
 
 Layouts that can be added are the ones the keyboard has: the layouts in
 /usr/share/omamobile/squeekboard/keyboards/ (squeekboard's own, with our
-action row), not yet in the list. squeekboard's Emoji and Terminal overlays
-are not sources and can't be chosen from outside squeekboard (docs/VOICE-PLAN.md,
-"The language sheet").
+action row), not yet in the list; the ones for the shell's language
+(~/.config/omarchy/language, SUGGEST) come first, marked "suggested".
+squeekboard's Emoji and Terminal overlays are not sources and can't be
+chosen from outside squeekboard (docs/VOICE-PLAN.md, "The language sheet").
 
-OMAMOBILE_XKB_RULES and OMAMOBILE_KEYBOARDS_DIR point elsewhere for tests."""
+OMAMOBILE_XKB_RULES, OMAMOBILE_KEYBOARDS_DIR and OMAMOBILE_LANGUAGE_FILE
+point elsewhere for tests."""
 
 import ast
 import glob
@@ -111,9 +115,89 @@ def carried():
     return out
 
 
+# Each carried layout in its own language, as phones list keyboards: someone
+# looking for their keyboard finds it under the name they know, whatever
+# language the shell is in. A layout not here (a new upstream one) keeps
+# xkeyboard-config's English name.
+ENDONYMS = {
+    "am": "Հայերեն", "am+phonetic": "Հայերեն (հնչյունային)",
+    "ara": "العربية",
+    "be": "Belgique / België",
+    "bg": "Български", "bg+phonetic": "Български (фонетична)",
+    "br": "Português (Brasil)",
+    "by": "Беларуская",
+    "ca": "Français (Canada)",
+    "ch": "Deutsch (Schweiz)", "ch+de": "Deutsch (Schweiz, de)", "ch+fr": "Français (Suisse)",
+    "cz": "Čeština", "cz+qwerty": "Čeština (QWERTY)",
+    "de": "Deutsch", "de+bone": "Deutsch (Bone)", "de+neo": "Deutsch (Neo 2)",
+    "dk": "Dansk",
+    "epo": "Esperanto",
+    "es": "Español", "es+cat": "Català",
+    "fi": "Suomi",
+    "fr": "Français", "fr+bepo": "Français (BÉPO)",
+    "ge": "ქართული",
+    "gr": "Ελληνικά", "gr+polytonic": "Ελληνικά (πολυτονικά)",
+    "hu": "Magyar",
+    "il": "עברית",
+    "in+mal": "മലയാളം",
+    "ir": "فارسی",
+    "it": "Italiano", "it+fur": "Furlan",
+    "jp": "日本語 (JISかな)", "jp+kana": "日本語 (12キー)",
+    "no": "Norsk",
+    "pl": "Polski",
+    "pt": "Português",
+    "ro": "Română",
+    "rs": "Српски", "rs+latin": "Srpski (latinica)", "rs+latinunicode": "Srpski (latinica, Unicode)",
+    "ru": "Русский",
+    "se": "Svenska",
+    "si": "Slovenščina",
+    "th": "ไทย",
+    "tr": "Türkçe", "tr+f": "Türkçe (F)",
+    "ua": "Українська",
+    "us": "English (US)", "us+colemak": "English (Colemak)", "us+dvorak": "English (Dvorak)",
+}
+
+# The shell's language (Omarchy's ~/.config/omarchy/language, a catalog code
+# like "fr" or "pt-BR") to the layouts that type it, best first. The
+# languages typed on the US layout (Dutch, Indonesian, ...) get "us". Korean
+# and Chinese have none: they need an input method, which squeekboard isn't.
+SUGGEST = {
+    "ar": ["ara"], "bg": ["bg", "bg+phonetic"], "ca": ["es+cat"], "cs": ["cz", "cz+qwerty"],
+    "da": ["dk"], "de": ["de", "ch"], "el": ["gr"], "en": ["us"], "es": ["es"], "es-MX": ["es"],
+    "et": ["us"], "fa": ["ir"], "fi": ["fi"], "fil": ["us"], "fr": ["fr", "ca", "ch+fr", "be"],
+    "ga": ["us"], "he": ["il"], "hu": ["hu"], "id": ["us"], "is": ["us"], "it": ["it"],
+    "ja": ["jp+kana", "jp"], "ms": ["us"], "nl": ["us", "be"], "no": ["no"], "pl": ["pl"],
+    "pt": ["pt"], "pt-BR": ["br"], "ro": ["ro"], "ru": ["ru"], "sk": ["cz"], "sl": ["si"],
+    "sr": ["rs", "rs+latin"], "sv": ["se"], "sw": ["us"], "th": ["th"], "tr": ["tr", "tr+f"],
+    "uk": ["ua"], "uz": ["us"], "vi": ["us"],
+}
+LANGUAGE_FILE = os.environ.get("OMAMOBILE_LANGUAGE_FILE",
+                               os.path.expanduser("~/.config/omarchy/language"))
+
+
+def shell_language():
+    """The shell's catalog code, or "" when it isn't set."""
+    try:
+        with open(LANGUAGE_FILE, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def suggested(language):
+    """The layouts for LANGUAGE, best first: its own entry, else its base
+    language's (pt-PT → pt)."""
+    if language in SUGGEST:
+        return SUGGEST[language]
+    return SUGGEST.get(language.split("-")[0].split("_")[0], [])
+
+
 def label(names, name):
-    """xkeyboard-config's name; for a variant it doesn't list (ch+de), the
-    base layout's with the variant in brackets."""
+    """The layout's own name (ENDONYMS); else xkeyboard-config's name, and
+    for a variant it doesn't list (ch+de), the base layout's with the
+    variant in brackets."""
+    if name in ENDONYMS:
+        return ENDONYMS[name]
     if name in names:
         return names[name]
     base, _, variant = name.partition("+")
@@ -131,8 +215,11 @@ def listing():
     # squeekboard sorts its popover by name, the current one included
     rows.sort(key=lambda r: r["label"].casefold())
     have = {n for _, n in shown}
-    available = [{"name": n, "label": label(names, n)} for n in carried() - have]
-    available.sort(key=lambda r: r["label"].casefold())
+    # The layouts for the shell's language first (in SUGGEST's order), the
+    # rest by name
+    first = suggested(shell_language())
+    available = [{"name": n, "label": label(names, n), "suggested": n in first} for n in carried() - have]
+    available.sort(key=lambda r: (first.index(r["name"]) if r["suggested"] else len(first), r["label"].casefold()))
     return {"current": current, "configured": len(sources), "sources": rows, "available": available}
 
 

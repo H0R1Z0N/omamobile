@@ -223,7 +223,7 @@ awk '/function voiceHold/,/^  }/' "$l" | grep -c 'fbcli -E button-pressed' >/dev
 grep -c '"call", "shell", "call", "omamobile.keyboard", method, ""' "$l" >/dev/null || fail "keyboard calls go through omamobile.keyboard's IPC"
 if grep -n 'gesturePolicy' "$l" | grep -v '^[0-9]*: *//' ; then fail "the pill's tap handlers grab passively, so swipes get through"; fi
 grep -c 'omarchy-done ensure omamobile-pill-hint && exec omarchy-notification-send' "$l" >/dev/null || fail "the pill's hint shows once"
-grep -c 'pillHintText: "Hold the pill to talk · double-tap for the keyboard"' "$l" >/dev/null || fail "the pill's hint's text"
+grep -c 'pillHintText: root.tr("pillHint", "Hold the pill to talk · double-tap for the keyboard")' "$l" >/dev/null || fail "the pill's hint's text"
 grep -c 'onStripShownChanged: stripShown ? hintDelay.restart() : hintDelay.stop()' "$l" >/dev/null || fail "the hint waits for the strip to stay"
 rc=0; out=$(bash test/pill-touch 2>&1) || rc=$?
 if [[ $rc == 77 ]]; then
@@ -574,6 +574,7 @@ grep -A3 'function setVisible(visible) {' "$k" | grep -c 'shownByHand = visible'
 grep -c 'var show = KeyboardModel.toggleTarget(oskOpen, lastRequest, Date.now() - lastRequestAt)' "$k" >/dev/null || fail "a second double tap hides the keyboard, even before the first show is reported"
 if command -v node >/dev/null; then
   node test/keyboard-model.js >/dev/null || { node test/keyboard-model.js; fail "keyboard model"; }
+  node test/flick-model.js >/dev/null || { node test/flick-model.js; fail "Japanese 12-key pad model (flick, tap cycle, ゛゜小)"; }
 fi
 pass "a keyboard shown by hand goes away on the home screen"
 
