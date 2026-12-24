@@ -10,7 +10,8 @@ Omarchy's Commons.Translations. For each plugin that has one:
 - every other language's keys are in en.json, with the same %1-style holes
   and, for a plural entry, plural forms only;
 - a JS model's English fallback is en.json's text, so the node tests (which
-  run without a catalog) see what the phone shows in English.
+  run without a catalog) see what the phone shows in English; the same
+  holds for a run-time key's English, as a tile's label in TilesModel.
 Run by test/all."""
 import json
 import pathlib
@@ -24,9 +25,10 @@ LOOKUP = re.compile(r'(?:\.t|\.tn|\btr|\btrn|\bt)\(\s*"([A-Za-z][\w.-]*)"')
 FALLBACK = re.compile(r'\bt\(\s*"([A-Za-z][\w.-]*)",\s*"((?:[^"\\]|\\.)*)"')
 HOLES = re.compile(r"%\d")
 PLURAL_FORMS = {"zero", "one", "two", "few", "many", "other"}
-# Keys built at run time: plugin -> {prefix: source of the ids}.
+# Keys built at run time: plugin -> {prefix: (source, pattern)}. The pattern
+# finds each id and its English text.
 DYNAMIC = {
-    "omamobile.quicksettings": {"tile.": ("TilesModel.js", re.compile(r'\{\s*id:\s*"([\w-]+)",\s*label:'))},
+    "omamobile.quicksettings": {"tile.": ("TilesModel.js", re.compile(r'\{\s*id:\s*"([\w-]+)",\s*label:\s*"((?:[^"\\]|\\.)*)"'))},
 }
 
 failures = []
@@ -63,7 +65,11 @@ for directory in sorted(plugins.glob("*/i18n")):
                 if want is not None and json.loads(f'"{fallback}"') != want:
                     fail(f"{name}: {source.name}: {key}'s English {fallback!r} is not en.json's {want!r}")
     for prefix, (file, pattern) in DYNAMIC.get(name, {}).items():
-        used |= {prefix + i for i in pattern.findall((plugin / file).read_text())}
+        for i, label in pattern.findall((plugin / file).read_text()):
+            used.add(prefix + i)
+            want = english.get(prefix + i)
+            if want is not None and json.loads(f'"{label}"') != want:
+                fail(f"{name}: {file}: {prefix + i}'s English {label!r} is not en.json's {want!r}")
     for key in sorted(used - english.keys()):
         fail(f"{name}: {key} is looked up but not in en.json")
     for key in sorted(english.keys() - used):
