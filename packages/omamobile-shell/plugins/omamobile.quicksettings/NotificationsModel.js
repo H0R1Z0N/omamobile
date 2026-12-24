@@ -200,15 +200,15 @@ function ago(timestamp, now, tr) {
   if (!isFinite(ms) || Number(timestamp) <= 0) return ""
   var minutes = Math.floor(Math.max(0, ms) / 60000)
   if (minutes < 1) return t("notifications.now", "now")
-  if (minutes < 60) return t("notifications.minutes", "%1 min").replace("%1", minutes)
+  if (minutes < 60) return t("notifications.minutes", "%1 min").replace("%1", function() { return minutes })
   var hours = Math.floor(minutes / 60)
-  if (hours < 24) return t("notifications.hours", "%1 h").replace("%1", hours)
-  return t("notifications.days", "%1 d").replace("%1", Math.floor(hours / 24))
+  if (hours < 24) return t("notifications.hours", "%1 h").replace("%1", function() { return hours })
+  return t("notifications.days", "%1 d").replace("%1", function() { return Math.floor(hours / 24) })
 }
 
 function title(count, tr) {
   var t = tr || english
-  return count > 0 ? t("notifications.titleCount", "Notifications · %1").replace("%1", count)
+  return count > 0 ? t("notifications.titleCount", "Notifications · %1").replace("%1", function() { return count })
                    : t("notifications.title", "Notifications")
 }
 

@@ -233,6 +233,12 @@ test("pairing is wanted only while the owner pairs, or while visible with the he
   assert.strictEqual(M.pairableWanted({ opened: false, visible: true, pairing: true, helper: true }), false, "never while closed")
 })
 
+test("names with $ go into the text as they are", () => {
+  assert.strictEqual(M.requestSheet({ type: "authorize", label: "A$$AP" }).title, "Pair with A$$AP?")
+  assert.strictEqual(M.requestSheet({ type: "confirm", passkey: 1, label: "x$&y" }).title, "Pair with x$&y?")
+  assert.strictEqual(M.requestSheet({ type: "pin", label: "$'end" }).title, "Pair with $'end")
+})
+
 let failed = 0
 for (const [name, fn] of tests) {
   try {

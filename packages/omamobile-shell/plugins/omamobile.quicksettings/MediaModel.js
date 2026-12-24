@@ -143,7 +143,7 @@ function accessibleName(player, tr) {
   if (!player) return ""
   var parts = [str(player.trackTitle), artist(player), appName(player)].filter(function(p) { return !!p })
   var t = tr || english
-  return (playing(player) ? t("media.playing", "Playing: %1") : t("media.paused", "Paused: %1")).replace("%1", parts.join(", "))
+  return (playing(player) ? t("media.playing", "Playing: %1") : t("media.paused", "Paused: %1")).replace("%1", function() { return parts.join(", ") })
 }
 
 // A pattern for omarchy-hyprland-focus-app, which matches window classes
