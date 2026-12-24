@@ -148,8 +148,8 @@ function destinationLabel(dest, agentName, tr) {
   var t = tr || english
   switch (dest) {
   case "type": return t("dest.type", "Type here")
-  case "agent": return t("dest.agent", "Send to %1").replace("%1", agentLabel(agentName, tr))
-  case "ask": return t("dest.ask", "Ask %1").replace("%1", agentLabel(agentName, tr))
+  case "agent": return t("dest.agent", "Send to %1").replace("%1", function() { return agentLabel(agentName, tr) })
+  case "ask": return t("dest.ask", "Ask %1").replace("%1", function() { return agentLabel(agentName, tr) })
   case "copy": return t("dest.copy", "Copy to clipboard")
   case "search": return t("dest.search", "Search apps")
   default: return ""
@@ -271,7 +271,7 @@ function liveLine(phase, partial, finalText) {
 function permissionText(agentName, tr) {
   var t = tr || english
   return agentName
-    ? t("permission.named", "%1 runs with full permissions on this phone. Check the words before it starts.").replace("%1", agentName)
+    ? t("permission.named", "%1 runs with full permissions on this phone. Check the words before it starts.").replace("%1", function() { return agentName })
     : t("permission", "Your agent runs with full permissions on this phone. Check the words before it starts.")
 }
 
@@ -292,7 +292,7 @@ function elapsedText(seconds, max, tr) {
   var cap = Math.max(1, Math.floor(Number(max) || MAX_SECONDS))
   var s = Math.max(0, Math.floor(Number(seconds) || 0))
   if (s >= cap - 10)
-    return t("elapsed.cap", "%1 · stops at %2").replace("%1", clock(Math.min(s, cap))).replace("%2", clock(cap))
+    return t("elapsed.cap", "%1 · stops at %2").replace("%1", function() { return clock(Math.min(s, cap)) }).replace("%2", function() { return clock(cap) })
   return clock(s)
 }
 
@@ -454,7 +454,7 @@ function configMaxSeconds(text) {
 
 // The rows of "Longest recording": each cap, its words, and whether it is
 // the one in use.
-function englishN(key, n, one, other) { return (n === 1 ? one : other).replace("%1", n) }
+function englishN(key, n, one, other) { return (n === 1 ? one : other).replace("%1", function() { return n }) }
 
 function durationRows(current, tr, trn) {
   var t = tr || english, tn = trn || englishN

@@ -40,7 +40,7 @@ Item {
   // their desktop files.
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   function tr(key, english) { return strings.t(key, english) }
-  function trn(key, count) { return strings.tn(key, count).replace("%1", count) }
+  function trn(key, count) { return strings.tn(key, count).replace("%1", function() { return count }) }
 
   readonly property string pluginId: (manifest && manifest.id) || "omamobile.launcher"
   readonly property var appLibrary: shell && shell.appLibrary ? shell.appLibrary : localLibrary.item
@@ -475,7 +475,7 @@ Item {
           anchors.fill: parent
           anchors.margins: Style.spacing.xxl
           anchors.bottomMargin: root.dockBottomMargin
-          placeholder: (root.hasAgent ? root.tr("search.agent", "Search apps or ask %1…").replace("%1", root.agentName) : root.tr("search", "Search apps…"))
+          placeholder: (root.hasAgent ? root.tr("search.agent", "Search apps or ask %1…").replace("%1", function() { return root.agentName }) : root.tr("search", "Search apps…"))
           onTapped: root.expand()
           // Hold: the voice bar, as a hold on the pill over an app.
           onHeld: root.voiceHold()
@@ -1048,7 +1048,7 @@ Item {
           Text {
             width: parent.width
             textFormat: Text.PlainText
-            text: root.hasAgent ? root.tr("ask", "Ask %1").replace("%1", root.agentName) : root.tr("chooseAgent", "Choose your agent")
+            text: root.hasAgent ? root.tr("ask", "Ask %1").replace("%1", function() { return root.agentName }) : root.tr("chooseAgent", "Choose your agent")
             color: root.promptMode ? Commons.Color.menu.selectedText : root.foreground
             font.family: Style.font.family
             font.pixelSize: Style.font.subtitle
@@ -1106,7 +1106,7 @@ Item {
           verticalAlignment: TextInput.AlignVCenter
           font.pixelSize: Style.font.title
           leftPadding: Style.spacing.controlPaddingX + Style.font.iconLarge + Style.spacing.xl
-          placeholderText: (root.hasAgent ? root.tr("search.agent", "Search apps or ask %1…").replace("%1", root.agentName) : root.tr("search", "Search apps…"))
+          placeholderText: (root.hasAgent ? root.tr("search.agent", "Search apps or ask %1…").replace("%1", function() { return root.agentName }) : root.tr("search", "Search apps…"))
           foreground: root.foreground
           text: root.query
           onTextEdited: root.query = text

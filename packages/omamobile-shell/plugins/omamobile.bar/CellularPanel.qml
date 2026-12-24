@@ -237,7 +237,7 @@ Panel {
           spacing: Style.spacing.labelGap
 
           InfoPair { label: root.tr("cell.network", "Network"); value: root.registered ? (modem.tech || "—") : "—" }
-          InfoPair { label: root.tr("cell.signal", "Signal"); value: root.registered ? root.tr("cell.percent", "%1%").replace("%1", root.signal) : "—" }
+          InfoPair { label: root.tr("cell.signal", "Signal"); value: root.registered ? root.tr("cell.percent", "%1%").replace("%1", function() { return root.signal }) : "—" }
           InfoPair { label: root.tr("cell.calls", "Calls"); value: root.yesNo(modem.voice) }
           InfoPair { label: root.tr("cell.texts", "Texts"); value: root.yesNo(modem.sms) }
           InfoPair { label: root.tr("cell.data", "Mobile data"); value: root.dataOn ? (modem.data ? root.tr("cell.on", "On") : root.tr("cell.connecting", "Connecting")) : root.tr("cell.off", "Off") }
