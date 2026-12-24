@@ -16,12 +16,13 @@ import "Readable.js" as Readable
 Item {
   id: row
 
-  // Text in the language picked under Setup > Language (i18n/<code>.json).
-  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
-  function tr(key, english) { return strings.t(key, english) }
+  // Text in the language picked under Setup > Language, through the
+  // sheet's catalog, so the rows don't each load it again. Without a host
+  // (as in the tests) the English stays.
+  function tr(key, english) { return host && host.tr ? host.tr(key, english) : english }
 
-  // The quick-settings sheet: foreground, nowMs, openNotification(entry)
-  // and forgetNotification(entry).
+  // The quick-settings sheet: foreground, nowMs, tr(key, english),
+  // openNotification(entry) and forgetNotification(entry).
   property var host: null
   property var entry: ({})
   // Off while the list is scrolling.
