@@ -362,7 +362,7 @@ function pairingStep(state, event, tr) {
   }
   if (e.event === "result" && e.address === s.address) {
     if (e.ok || isHarmless(e.error)) return { phase: "done", address: e.address, request: null, error: "" }
-    return { phase: "failed", address: e.address, request: null, error: errorMessage(e.op, e.error, e.message) }
+    return { phase: "failed", address: e.address, request: null, error: errorMessage(e.op, e.error, e.message, tr) }
   }
   if (e.event === "reset") return { phase: "idle", address: "", request: null, error: "" }
   return s
