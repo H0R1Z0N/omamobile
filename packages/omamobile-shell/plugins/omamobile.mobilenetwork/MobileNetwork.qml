@@ -349,7 +349,7 @@ Item {
               width: parent.width
               visible: root.page.state === "ready"
               glyph: "󰣺"
-              text: root.tr("signal.row", "Signal: %1").replace("%1", root.page.signal || "")
+              text: root.tr("signal.row", "Signal: %1").replace("%1", function() { return root.page.signal || "" })
             }
 
             // ---------- Switches
@@ -423,7 +423,7 @@ Item {
                 verticalAlignment: TextInput.AlignVCenter
                 font.pixelSize: Style.font.body
                 foreground: root.foreground
-                placeholderText: root.page.apnConfigured ? root.tr("apn.typed", "Typed: %1").replace("%1", root.page.apnConfigured) : root.tr("apn.automatic", "Automatic (from the SIM)")
+                placeholderText: root.page.apnConfigured ? root.tr("apn.typed", "Typed: %1").replace("%1", function() { return root.page.apnConfigured }) : root.tr("apn.automatic", "Automatic (from the SIM)")
                 inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhPreferLowercase | Qt.ImhUrlCharactersOnly
                 onAccepted: root.saveApn(text)
                 onTextEdited: { root.apnMessage = ""; root.apnError = false }
@@ -480,7 +480,7 @@ Item {
               width: parent.width
               visible: root.page.state === "ready" && root.advancedOpen
               textFormat: Text.PlainText
-              text: root.tr("attach.row", "Attach APN: %1").replace("%1", root.page.attachText || "")
+              text: root.tr("attach.row", "Attach APN: %1").replace("%1", function() { return root.page.attachText || "" })
               color: root.foreground
               font.family: Style.font.family
               font.pixelSize: Style.font.body
@@ -502,7 +502,7 @@ Item {
                 verticalAlignment: TextInput.AlignVCenter
                 font.pixelSize: Style.font.body
                 foreground: root.foreground
-                placeholderText: root.page.attachConfigured ? root.tr("apn.typed", "Typed: %1").replace("%1", root.page.attachConfigured) : root.tr("apn.automatic", "Automatic (from the SIM)")
+                placeholderText: root.page.attachConfigured ? root.tr("apn.typed", "Typed: %1").replace("%1", function() { return root.page.attachConfigured }) : root.tr("apn.automatic", "Automatic (from the SIM)")
                 inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhPreferLowercase | Qt.ImhUrlCharactersOnly
                 onAccepted: root.saveApn(text, true)
                 onTextEdited: { root.apnMessage = ""; root.apnError = false }
@@ -532,7 +532,7 @@ Item {
               width: parent.width
               visible: root.page.state === "ready"
               glyph: "󰌾"
-              text: root.tr("pin.row", "SIM PIN lock: %1").replace("%1", root.page.pinText || "")
+              text: root.tr("pin.row", "SIM PIN lock: %1").replace("%1", function() { return root.page.pinText || "" })
             }
           }
         }

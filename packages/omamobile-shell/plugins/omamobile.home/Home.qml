@@ -558,7 +558,7 @@ Item {
     const text = view.text()
     view.destroy()
     const info = text ? OwlCatalog.describe(type, text, layout.grid, owlCellHeight, owlDp)
-      : { ok: false, error: root.tr("home.storeMissing", "The widget store package (omamobile-owl-widgets) doesn't have %1").replace("%1", storeId), program: null, caps: null, refusals: [], name: storeId }
+      : { ok: false, error: root.tr("home.storeMissing", "The widget store package (omamobile-owl-widgets) doesn't have %1").replace("%1", function() { return storeId }), program: null, caps: null, refusals: [], name: storeId }
     // Named and sized as the built-in always was.
     const spec = HomeModel.widgetSpec(type, null)
     if (spec) info.name = spec.name
@@ -810,7 +810,7 @@ Item {
   function fetchStore() {
     owlStoreMessage = root.tr("home.checkingStore", "Checking the store\u2026")
     runHelper(UserWidgets.STORE_FETCH_ARGV, function(code, out, err) {
-      root.owlStoreMessage = code === 0 ? root.tr("home.checked", "Checked: %1").replace("%1", out.trim()) : (err.trim().split("\n").slice(-1)[0] || root.tr("home.couldNotReachStore", "Couldn't reach the store"))
+      root.owlStoreMessage = code === 0 ? root.tr("home.checked", "Checked: %1").replace("%1", function() { return out.trim() }) : (err.trim().split("\n").slice(-1)[0] || root.tr("home.couldNotReachStore", "Couldn't reach the store"))
       fetchedIndex.reload()
     })
   }
@@ -891,7 +891,7 @@ Item {
 
   function editWidget(widgetId, description) {
     var r = UserWidgets.findRecord(userScan, widgetId)
-    if (!r) { createError = root.tr("home.noWidgetCalled", "No widget called %1").replace("%1", widgetId); return "unknown" }
+    if (!r) { createError = root.tr("home.noWidgetCalled", "No widget called %1").replace("%1", function() { return widgetId }); return "unknown" }
     var name = r.manifest ? r.manifest.name : widgetId
     var errors = r.errors.slice()
     var runtime = runtimeErrors[widgetId]
@@ -908,7 +908,7 @@ Item {
         root.createText = ""
         root.createError = ""
         root.setEditing(false)
-        root.flash(root.agentId ? root.tr("home.opening", "Opening %1…").replace("%1", root.agentId) : root.tr("home.openingAgent", "Opening the agent…"))
+        root.flash(root.agentId ? root.tr("home.opening", "Opening %1…").replace("%1", function() { return root.agentId }) : root.tr("home.openingAgent", "Opening the agent…"))
       } else {
         root.createError = outcome.message
         if (root.sheet !== "create") root.flash(outcome.message.split("\n")[0])

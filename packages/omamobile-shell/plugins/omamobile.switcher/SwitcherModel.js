@@ -125,8 +125,8 @@ function appName(appId, title, entries, tr) {
   var entry = entryFor(appId, entries)
   var name = entry ? String(entry.name || "").trim() : ""
   if (name) return name
-  var t = String(title || "").trim()
-  if (t) return t
+  var shown = String(title || "").trim()
+  if (shown) return shown
   var c = String(appId || "").trim()
   var t = tr || english
   return c || t("app", "App")

@@ -229,7 +229,7 @@ Item {
   // set to. trn: a plural, %1 filled with the count.
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   function tr(key, english) { return strings.t(key, english) }
-  function trn(key, count) { return strings.tn(key, count).replace("%1", count) }
+  function trn(key, count) { return strings.tn(key, count).replace("%1", function() { return count }) }
 
   function appName(toplevel) {
     if (!toplevel) return ""

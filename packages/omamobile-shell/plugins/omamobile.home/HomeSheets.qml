@@ -607,7 +607,7 @@ Item {
           }
           SheetButton {
             visible: !!storeFlick.row && storeFlick.row.update
-            label: sheets.tr("store.updateTo", "Update to %1").replace("%1", storeFlick.row ? storeFlick.row.version : "")
+            label: sheets.tr("store.updateTo", "Update to %1").replace("%1", function() { return storeFlick.row ? storeFlick.row.version : "" })
             primary: true
             onClicked: sheets.home.updateFromStore(storeFlick.row.widgetId)
           }
@@ -635,7 +635,7 @@ Item {
 
   readonly property var approveCard: home && which === "owl-approve" ? home.owlCard(home.owlApproveId) : null
   readonly property string approveTitle: approveCard && approveCard.info && approveCard.info.name
-    ? sheets.tr("approve.allowNamed", "Allow \u201c%1\u201d?").replace("%1", approveCard.info.name) : sheets.tr("approve.allowThis", "Allow this widget?")
+    ? sheets.tr("approve.allowNamed", "Allow \u201c%1\u201d?").replace("%1", function() { return approveCard.info.name }) : sheets.tr("approve.allowThis", "Allow this widget?")
 
   component Section: Column {
     id: section
@@ -714,7 +714,7 @@ Item {
         Section {
           visible: !!approveFlick.caps && approveFlick.caps.commands.length > 0
           title: approveFlick.caps ? (approveFlick.caps.commands.length === 1 ? sheets.tr("approve.runsOne", "Runs this command")
-            : sheets.tr("approve.runsMany", "Runs these %1 commands").replace("%1", approveFlick.caps.commands.length)) : ""
+            : sheets.tr("approve.runsMany", "Runs these %1 commands").replace("%1", function() { return approveFlick.caps.commands.length })) : ""
           Repeater {
             model: approveFlick.caps ? approveFlick.caps.commands : []
             delegate: CodeLine { required property var modelData; code: modelData }
@@ -727,7 +727,7 @@ Item {
           Label {
             width: parent.width
             text: approveFlick.caps && approveFlick.caps.hosts.length
-              ? sheets.tr("approve.talksTo", "It talks to %1.").replace("%1", approveFlick.caps.hosts.join(", "))
+              ? sheets.tr("approve.talksTo", "It talks to %1.").replace("%1", function() { return approveFlick.caps.hosts.join(", ") })
               : sheets.tr("approve.commandsReachNetwork", "Its commands reach the network.")
           }
           Item {
@@ -784,7 +784,7 @@ Item {
 
         Section {
           visible: approveFlick.packages.length > 0
-          title: sheets.tr("approve.needs", "Needs %1").replace("%1", approveFlick.packages.join(", "))
+          title: sheets.tr("approve.needs", "Needs %1").replace("%1", function() { return approveFlick.packages.join(", ") })
           Label {
             width: parent.width
             text: sheets.tr("approve.neverInstalls", "It never installs anything. If a package is missing, install it yourself (Omarchy's Install package).")
@@ -814,8 +814,8 @@ Item {
         Label {
           width: parent.width
           text: (approveFlick.builtin
-            ? sheets.tr("approve.builtin", "A built-in widget: %1 from the OWL widget store, reviewed there and shipped with Omamobile.").replace("%1", HomeModel.owlStoreId(sheets.home.owlApproveId))
-            : sheets.tr("approve.fromFolder", "From your widgets folder (%1). Nobody reviewed it.").replace("%1", UserWidgets.tildePath(sheets.home.widgetsDir, sheets.home.homeDir) + "/" + sheets.home.owlApproveId))
+            ? sheets.tr("approve.builtin", "A built-in widget: %1 from the OWL widget store, reviewed there and shipped with Omamobile.").replace("%1", function() { return HomeModel.owlStoreId(sheets.home.owlApproveId) })
+            : sheets.tr("approve.fromFolder", "From your widgets folder (%1). Nobody reviewed it.").replace("%1", function() { return UserWidgets.tildePath(sheets.home.widgetsDir, sheets.home.homeDir) + "/" + sheets.home.owlApproveId }))
             + " " + sheets.tr("approve.guardRail", "This is a guard rail, not a sandbox: an allowed command runs with your rights.")
         }
 
@@ -845,7 +845,7 @@ Item {
 
   readonly property var createRecord: home && home.createMode === "edit" ? UserWidgets.findRecord(home.userScan, home.createTarget) : null
   readonly property string createTitle: !home ? ""
-    : home.createMode === "edit" ? sheets.tr("create.change", "Change %1").replace("%1", createRecord && createRecord.manifest ? createRecord.manifest.name : home.createTarget)
+    : home.createMode === "edit" ? sheets.tr("create.change", "Change %1").replace("%1", function() { return createRecord && createRecord.manifest ? createRecord.manifest.name : home.createTarget })
     : sheets.tr("create.title", "Create a widget")
 
   Component {
@@ -1014,7 +1014,7 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               Text {
                 textFormat: Text.PlainText
-                text: sheets.tr("pages.page", "Page %1").replace("%1", index + 1) + (index === layout.home ? "  󰋜" : "")
+                text: sheets.tr("pages.page", "Page %1").replace("%1", function() { return index + 1 }) + (index === layout.home ? "  󰋜" : "")
                 color: sheets.fg
                 font.family: Style.font.family
                 font.pixelSize: Style.font.title
@@ -1451,8 +1451,8 @@ Item {
             visible: !sheets.settingsUserId && !!sheets.settingsSpec && !!sheets.settingsSpec.credit
             width: parent.width
             text: !sheets.settingsSpec || !sheets.settingsSpec.credit ? ""
-              : (sheets.settingsSpec.network ? sheets.tr("settings.usesInternet", "Uses the internet once turned on: %1.").replace("%1", sheets.settingsSpec.source || "") + "\n" : "")
-                + sheets.tr("settings.portedFrom", "Ported from %1 in Simon Schubert's omarchy-widgets (MIT).").replace("%1", sheets.settingsSpec.credit)
+              : (sheets.settingsSpec.network ? sheets.tr("settings.usesInternet", "Uses the internet once turned on: %1.").replace("%1", function() { return sheets.settingsSpec.source || "" }) + "\n" : "")
+                + sheets.tr("settings.portedFrom", "Ported from %1 in Simon Schubert's omarchy-widgets (MIT).").replace("%1", function() { return sheets.settingsSpec.credit })
           }
 
           // -- the rest

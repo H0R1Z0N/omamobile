@@ -44,7 +44,7 @@ function appendDetail(lines, text) {
 // trn(key, n) a plural one, %1 filled with n. The node tests pass neither
 // and get the English, which is written beside each key.
 function english(key, text) { return text }
-function englishN(key, n, one, other) { return (n === 1 ? one : other).replace("%1", n) }
+function englishN(key, n, one, other) { return (n === 1 ? one : other).replace("%1", function() { return n }) }
 
 // %1, %2... filled at once, so a value holding "%2" stays as it is.
 function fill(text, values) {

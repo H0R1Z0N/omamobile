@@ -167,7 +167,7 @@ function signalText(signal, registered, tr) {
   var t = tr || english
   if (!registered) return t("signal.none", "No signal")
   if (typeof signal !== "number" || signal < 0) return t("signal.notReported", "Not reported yet")
-  return t("signal.percent", "%1%").replace("%1", signal)
+  return t("signal.percent", "%1%").replace("%1", function() { return signal })
 }
 
 function pinText(sim, tr) {
@@ -185,10 +185,10 @@ function apnSavedText(value, attach, tr) {
   if (attach)
     return value === "auto"
       ? t("apn.savedAttachAuto", "Saved: the attach APN comes from your SIM after a restart.")
-      : t("apn.savedAttach", "Saved: %1 is the attach APN after a restart.").replace("%1", value)
+      : t("apn.savedAttach", "Saved: %1 is the attach APN after a restart.").replace("%1", function() { return value })
   return value === "auto"
     ? t("apn.savedAuto", "Saved: the APN comes from your SIM after a restart.")
-    : t("apn.saved", "Saved: %1 is the APN after a restart.").replace("%1", value)
+    : t("apn.saved", "Saved: %1 is the APN after a restart.").replace("%1", function() { return value })
 }
 
 if (typeof module !== "undefined") {
