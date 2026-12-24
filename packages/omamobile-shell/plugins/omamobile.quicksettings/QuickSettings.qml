@@ -1547,7 +1547,10 @@ Item {
 
             Text {
               anchors.left: parent.left
+              anchors.right: editButtons.left
+              anchors.rightMargin: Style.spacing.lg
               anchors.verticalCenter: parent.verticalCenter
+              elide: Text.ElideRight
               textFormat: Text.PlainText
               text: root.tr("edit.title")
               color: root.foreground
@@ -1556,13 +1559,31 @@ Item {
               font.bold: true
             }
 
+            // Room for the longer of the two reset labels, so the button
+            // keeps its width when it asks to confirm.
+            TextMetrics {
+              id: resetLabel
+              font.family: Style.font.family
+              font.pixelSize: Style.font.subtitle
+              font.bold: true
+              text: root.tr("edit.reset")
+            }
+
+            TextMetrics {
+              id: resetConfirmLabel
+              font: resetLabel.font
+              text: root.tr("edit.resetConfirm")
+            }
+
             Row {
+              id: editButtons
               anchors.right: parent.right
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.spacing.lg
 
               SheetButton {
-                width: Math.max(80, Style.space(88))
+                width: Math.max(80, Style.space(88),
+                  Math.ceil(Math.max(resetLabel.advanceWidth, resetConfirmLabel.advanceWidth)) + 2 * Style.spacing.lg)
                 label: root.confirmReset ? root.tr("edit.resetConfirm") : root.tr("edit.reset")
                 danger: root.confirmReset
                 foreground: root.foreground
