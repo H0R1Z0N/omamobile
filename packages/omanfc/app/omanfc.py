@@ -246,7 +246,8 @@ class Window(Adw.ApplicationWindow):
         heading = "Replace what's on this tag?" if found else "Write to this tag?"
         body = describe(found[0])[1][:200] if found else \
             ("It looks empty. Writing may set it up as an NFC tag first, which can't be undone. "
-             "Bank cards, transit tickets and door cards can look empty too: never write to those.")
+             "Bank cards, transit tickets, door cards and game figures look empty too: "
+             "never write to those.")
         dialog = Adw.AlertDialog(heading=heading, body=body)
         dialog.add_response("cancel", "Cancel")
         dialog.add_response("write", "Replace" if found else "Write")
