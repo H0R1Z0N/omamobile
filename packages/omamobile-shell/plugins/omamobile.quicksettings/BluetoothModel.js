@@ -182,7 +182,7 @@ function listEntries(lists, showUnnamed, enabled, tr) {
     var one = value.unnamed.length === 1
     var more = showUnnamed ? (one ? t("bluetooth.hideUnnamedOne", "Hide %1 unnamed device") : t("bluetooth.hideUnnamedMany", "Hide %1 unnamed devices"))
                            : (one ? t("bluetooth.showUnnamedOne", "Show %1 unnamed device") : t("bluetooth.showUnnamedMany", "Show %1 unnamed devices"))
-    entries.push(entry("more", { text: more.replace("%1", value.unnamed.length) }))
+    entries.push(entry("more", { text: more.replace("%1", function() { return value.unnamed.length }) }))
     if (showUnnamed)
       for (var k = 0; k < value.unnamed.length; k++) entries.push(entry("device", value.unnamed[k]))
   }
@@ -227,7 +227,7 @@ function visibilityText(seconds, tr) {
   var value = Math.max(0, Math.floor(Number(seconds) || 0))
   var minutes = Math.floor(value / 60)
   var rest = value % 60
-  return t("bluetooth.visibleFor", "Visible for %1").replace("%1", minutes + ":" + (rest < 10 ? "0" : "") + rest)
+  return t("bluetooth.visibleFor", "Visible for %1").replace("%1", function() { return minutes + ":" + (rest < 10 ? "0" : "") + rest })
 }
 
 // ---------------------------------------------------------------- pairing window
@@ -299,22 +299,22 @@ function requestSheet(request, tr) {
   var who = r.label || r.address
   switch (r.type) {
   case "confirm":
-    return { title: t("bluetooth.pairWithAsk", "Pair with %1?").replace("%1", who), body: t("bluetooth.bodyConfirm", "Make sure this code shows on both devices."),
+    return { title: t("bluetooth.pairWithAsk", "Pair with %1?").replace("%1", function() { return who }), body: t("bluetooth.bodyConfirm", "Make sure this code shows on both devices."),
              display: padPasskey(r.passkey), input: "", accept: t("bluetooth.pair", "Pair"), answer: true }
   case "authorize":
-    return { title: t("bluetooth.pairWithAsk", "Pair with %1?").replace("%1", who), body: t("bluetooth.bodyAuthorize", "It's asking to pair with this phone."),
+    return { title: t("bluetooth.pairWithAsk", "Pair with %1?").replace("%1", function() { return who }), body: t("bluetooth.bodyAuthorize", "It's asking to pair with this phone."),
              display: "", input: "", accept: t("bluetooth.pair", "Pair"), answer: true }
   case "display-passkey":
-    return { title: t("bluetooth.pairingWith", "Pairing with %1").replace("%1", who), body: t("bluetooth.bodyTypePasskey", "Type this code on the keyboard, then press Enter."),
+    return { title: t("bluetooth.pairingWith", "Pairing with %1").replace("%1", function() { return who }), body: t("bluetooth.bodyTypePasskey", "Type this code on the keyboard, then press Enter."),
              display: padPasskey(r.passkey), entered: Number(r.entered) || 0, input: "", accept: "", answer: false }
   case "display-pin":
-    return { title: t("bluetooth.pairingWith", "Pairing with %1").replace("%1", who), body: t("bluetooth.bodyEnterPinThere", "Enter this PIN on the device."),
+    return { title: t("bluetooth.pairingWith", "Pairing with %1").replace("%1", function() { return who }), body: t("bluetooth.bodyEnterPinThere", "Enter this PIN on the device."),
              display: String(r.pin || ""), input: "", accept: "", answer: false }
   case "pin":
-    return { title: t("bluetooth.pairWith", "Pair with %1").replace("%1", who), body: t("bluetooth.bodyPin", "Enter the device's PIN (often 0000 or 1234)."),
+    return { title: t("bluetooth.pairWith", "Pair with %1").replace("%1", function() { return who }), body: t("bluetooth.bodyPin", "Enter the device's PIN (often 0000 or 1234)."),
              display: "", input: "pin", accept: t("bluetooth.pair", "Pair"), answer: true }
   case "passkey":
-    return { title: t("bluetooth.pairWith", "Pair with %1").replace("%1", who), body: t("bluetooth.bodyPasskey", "Enter the 6-digit passkey shown on the device."),
+    return { title: t("bluetooth.pairWith", "Pair with %1").replace("%1", function() { return who }), body: t("bluetooth.bodyPasskey", "Enter the 6-digit passkey shown on the device."),
              display: "", input: "passkey", accept: t("bluetooth.pair", "Pair"), answer: true }
   }
   return null

@@ -53,7 +53,7 @@ Item {
   // also what the JS models take, so they can fall back to their English.
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   function tr(key, english) { return strings.t(key, english) }
-  function trn(key, count) { return strings.tn(key, count).replace("%1", count) }
+  function trn(key, count) { return strings.tn(key, count).replace("%1", function() { return count }) }
 
   // Injected by the host.
   property var shell: null

@@ -699,8 +699,8 @@ Item {
           height: visible ? implicitHeight : 0
           label: root.tr("bluetooth.makeVisible")
           detail: root.adapter && root.adapter.discoverable && root.visibleRemaining > 0
-            ? root.tr("bluetooth.nameVisible").replace("%1", root.adapter.name).replace("%2", BluetoothModel.visibilityText(root.visibleRemaining, root.tr))
-            : root.tr("bluetooth.thisPhoneIs").replace("%1", root.adapter ? root.adapter.name : "")
+            ? root.tr("bluetooth.nameVisible").replace("%1", function() { return root.adapter.name }).replace("%2", function() { return BluetoothModel.visibilityText(root.visibleRemaining, root.tr) })
+            : root.tr("bluetooth.thisPhoneIs").replace("%1", function() { return root.adapter ? root.adapter.name : "" })
           checked: !!root.adapter && root.adapter.discoverable
           onToggled: root.setVisible(!checked)
         }
@@ -710,7 +710,7 @@ Item {
           id: banner
           readonly property string message: root.failureText
             ? (root.failureAddress ? root.labelFor(root.failureAddress) + ": " : "") + root.failureText
-            : (root.helperError && root.enabled ? root.tr("bluetooth.helperLimited").replace("%1", root.helperError) : "")
+            : (root.helperError && root.enabled ? root.tr("bluetooth.helperLimited").replace("%1", function() { return root.helperError }) : "")
           visible: message !== ""
           anchors.top: visibleRow.bottom
           anchors.topMargin: visible ? Style.spacing.lg : 0
