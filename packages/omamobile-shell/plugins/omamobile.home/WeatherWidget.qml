@@ -126,7 +126,7 @@ Item {
       Text {
         textFormat: Text.PlainText
         text: widget.forecast ? widget.forecast.temperature + widget.unit
-          : widget.failure || (!widget.coords && geo.failure ? widget.tr("weather.tapToName", "%1. Tap to name a place.").replace("%1", geo.failure)
+          : widget.failure || (!widget.coords && geo.failure ? widget.tr("weather.tapToName", "%1. Tap to name a place.").replace("%1", function() { return geo.failure })
             : !widget.coords ? widget.tr("weather.finding", "Finding your location…") : "…")
         color: widget.fg
         font.family: Style.font.family

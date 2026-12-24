@@ -62,7 +62,7 @@ Item {
   // steps and messages come in English.
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   function tr(key, english) { return strings.t(key, english) }
-  function trn(key, count) { return strings.tn(key, count).replace("%1", count) }
+  function trn(key, count) { return strings.tn(key, count).replace("%1", function() { return count }) }
 
   // ---------------------------------------------------------------- host API
 
@@ -440,8 +440,8 @@ Item {
               glyph: root.info && root.info.battery && root.info.battery.charging ? "󰂄" : "󰁹"
               text: root.info
                 ? root.tr("battery.rowNeeds", "Battery: %1 (updates need %2% or the charger)")
-                    .replace("%1", UpdateModel.batteryText(root.info, root.tr)).replace("%2", root.info.min_battery)
-                : root.tr("battery.row", "Battery: %1").replace("%1", UpdateModel.batteryText(root.info, root.tr))
+                    .replace("%1", function() { return UpdateModel.batteryText(root.info, root.tr) }).replace("%2", function() { return root.info.min_battery })
+                : root.tr("battery.row", "Battery: %1").replace("%1", function() { return UpdateModel.batteryText(root.info, root.tr) })
               urgent: !!root.info && root.info.battery_ok === false
             }
 
@@ -718,7 +718,7 @@ Item {
                 required property var modelData
                 width: parent ? parent.width : 0
                 glyph: "󰏤"
-                text: root.tr("result.held", "Held for review (boot-related on a desktop): migration %1").replace("%1", String(modelData))
+                text: root.tr("result.held", "Held for review (boot-related on a desktop): migration %1").replace("%1", function() { return String(modelData) })
               }
             }
 
@@ -739,7 +739,7 @@ Item {
               readOnly: true
               selectByMouse: true
               textFormat: TextEdit.PlainText
-              text: root.tr("result.log", "Log: %1").replace("%1", root.outcome.log)
+              text: root.tr("result.log", "Log: %1").replace("%1", function() { return root.outcome.log })
               color: root.foreground
               opacity: 0.7
               font.family: Style.font.family

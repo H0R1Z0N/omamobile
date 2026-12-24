@@ -405,7 +405,7 @@ Item {
   // to. trn: a plural, %1 filled with the count.
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   function tr(key, english) { return strings.t(key, english) }
-  function trn(key, count) { return strings.tn(key, count).replace("%1", count) }
+  function trn(key, count) { return strings.tn(key, count).replace("%1", function() { return count }) }
   property bool gotDone: false
 
   readonly property real progress: page === "done" ? 1
@@ -692,7 +692,7 @@ Item {
             : root.page === "waiting" ? root.tr("waiting.body", "If asked, confirm with your password first.")
             : root.page === "enrolling" ? root.stageText.body
             : root.page === "done"
-              ? root.tr("done.body", "Your %1 can now unlock the phone. Touch the sensor when you see the fingerprint icon.").replace("%1", SensorModel.fingerLabel(root.addedFinger, root.tr))
+              ? root.tr("done.body", "Your %1 can now unlock the phone. Touch the sensor when you see the fingerprint icon.").replace("%1", function() { return SensorModel.fingerLabel(root.addedFinger, root.tr) })
             : root.failure
         }
 

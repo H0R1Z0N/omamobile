@@ -70,7 +70,7 @@ Item {
   // uses Whisper's English models.
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   function tr(key, english) { return strings.t(key, english) }
-  function trn(key, count) { return strings.tn(key, count).replace("%1", count) }
+  function trn(key, count) { return strings.tn(key, count).replace("%1", function() { return count }) }
 
   property string phase: "idle"
   // The bar started the recording under way (one started elsewhere, such
@@ -222,7 +222,7 @@ Item {
   Process {
     id: durationProc
     onExited: function(exitCode) {
-      if (exitCode !== 0) root.durationError = root.tr("error.length", "Voxtype didn't take the new length (exit %1).").replace("%1", exitCode)
+      if (exitCode !== 0) root.durationError = root.tr("error.length", "Voxtype didn't take the new length (exit %1).").replace("%1", function() { return exitCode })
     }
   }
 
@@ -268,14 +268,14 @@ Item {
       root.downloadText = ""
       root.refreshModels()
       if (exitCode === 0) root.switchModel(id)
-      else root.modelError = root.tr("error.download", "The download stopped (exit %1). Check the connection and try again.").replace("%1", exitCode)
+      else root.modelError = root.tr("error.download", "The download stopped (exit %1). Check the connection and try again.").replace("%1", function() { return exitCode })
     }
   }
 
   Process {
     id: switchProc
     onExited: function(exitCode) {
-      if (exitCode !== 0) root.modelError = root.tr("error.model", "Voxtype didn't take the model (exit %1).").replace("%1", exitCode)
+      if (exitCode !== 0) root.modelError = root.tr("error.model", "Voxtype didn't take the model (exit %1).").replace("%1", function() { return exitCode })
     }
   }
 
@@ -702,7 +702,7 @@ Item {
             tone: root.phase === "result" ? root.warning : root.foreground
             open: root.chooserOpen
             enabled: root.busy
-            Accessible.name: root.tr("a11y.destination", "Destination: %1. Change").replace("%1", label)
+            Accessible.name: root.tr("a11y.destination", "Destination: %1. Change").replace("%1", function() { return label })
             onTapped: root.chooserOpen = !root.chooserOpen
           }
 
@@ -785,7 +785,7 @@ Item {
           maximumLineCount: 2
           elide: Text.ElideRight
           Accessible.role: Accessible.StaticText
-          Accessible.name: root.live.final ? root.tr("a11y.sent", "Sent: %1").replace("%1", text) : root.tr("a11y.soFar", "So far: %1").replace("%1", text)
+          Accessible.name: root.live.final ? root.tr("a11y.sent", "Sent: %1").replace("%1", function() { return text }) : root.tr("a11y.soFar", "So far: %1").replace("%1", function() { return text })
         }
 
         Text {
@@ -884,7 +884,7 @@ Item {
           SheetAction {
             objectName: "done"
             width: (parent.width - parent.spacing) * 2 / 3
-            label: root.phase === "transcribing" ? root.tr("transcribing", "Transcribing…") : root.tr("doneVerb", "Done · %1").replace("%1", VoiceModel.doneVerb(root.dest, root.tr))
+            label: root.phase === "transcribing" ? root.tr("transcribing", "Transcribing…") : root.tr("doneVerb", "Done · %1").replace("%1", function() { return VoiceModel.doneVerb(root.dest, root.tr) })
             primary: true
             tone: root.recording
             enabled: root.phase === "listening" || root.phase === "starting"
@@ -1071,7 +1071,7 @@ Item {
                 width: settingsColumn.width
                 objectName: "model-" + modelData.id
                 title: modelData.name
-                line: root.downloading === modelData.id ? root.tr("model.downloading", "%1 · downloading %2").replace("%1", modelData.size).replace("%2", root.downloadText) : modelData.line
+                line: root.downloading === modelData.id ? root.tr("model.downloading", "%1 · downloading %2").replace("%1", function() { return modelData.size }).replace("%2", function() { return root.downloadText }) : modelData.line
                 chosen: modelData.chosen
                 badge: modelData.chosen ? root.tr("inUse", "In use") : root.downloading === modelData.id ? root.downloadText
                   : modelData.downloaded ? "" : root.tr("download", "Download")
