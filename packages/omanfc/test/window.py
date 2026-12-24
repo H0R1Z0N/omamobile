@@ -87,7 +87,7 @@ neard.lift()
 case("tag taken away: the question goes, it waits again", until(lambda: window.question is None and shows("Hold a tag to the phone")))
 wait(0.5)
 neard.tap([])
-case("an empty tag gets the warning about cards", until(lambda: shows("door cards")))
+case("an empty tag gets the warning about cards", until(lambda: shows("can't be undone")))
 case("answers", answer("Write"))
 case("back at the first page, with what the tag now holds",
      until(lambda: window.nav.get_visible_page().get_tag() == "read" and shows("https://example.org/hello")))
