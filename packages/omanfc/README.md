@@ -33,9 +33,13 @@ It needs `omamobile-shell` 0.2.186 or newer, and a running `neard`:
   worked, neard reads the tag again and publishes its records again. The app
   waits for that and compares. If nothing comes back in 8 seconds, it says
   the tag wasn't written.
-- **It always asks first**, and shows what would be replaced. An empty-looking
-  tag gets a warning too: bank, transit and door cards can look empty.
-- A locked tag is refused before any write. The app can't lock or format.
+- **It always asks first**, and shows what would be replaced.
+- **An empty-looking tag gets a stronger warning.** neard formats a tag that
+  has no NFC data before it writes to it. On Type 2 chips (NTAG, Ultralight)
+  that is the capability container in page 3, which can't be erased again
+  (`nfctype2_format()` in neard's `plugins/nfctype2.c`). Some transit tickets
+  use the same chips and look the same, and neard doesn't say which is which.
+- A locked tag is refused before any write. The app never locks one.
 - One record, up to 800 bytes. neard refuses what is too big for the tag.
 
 ## Together with `omamobile-nfc-open`

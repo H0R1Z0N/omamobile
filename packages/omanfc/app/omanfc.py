@@ -236,15 +236,17 @@ class Window(Adw.ApplicationWindow):
         self.wait.set_child(Adw.Spinner(height_request=48) if working else None)
 
     def _ask(self, path, tag, found):
-        """Always, also for an empty tag: a bank, transit or door card can
-        look empty too."""
+        """Always, also for an empty tag. neard formats one without NFC data
+        before it writes, and on Type 2 chips that block is written for good.
+        A transit ticket looks just like that, and nothing here can tell."""
         if tag.get("ReadOnly"):
             self._waiting("This tag is locked", "It can't be changed. Try another one.")
             return
         self._waiting("Tag found", "Keep it against the back of the phone.")
         heading = "Replace what's on this tag?" if found else "Write to this tag?"
         body = describe(found[0])[1][:200] if found else \
-            "It looks empty. Bank, transit and door cards can look empty too: don't write to those."
+            ("It looks empty. Writing may set it up as an NFC tag first, which can't be undone. "
+             "Bank cards, transit tickets and door cards can look empty too: never write to those.")
         dialog = Adw.AlertDialog(heading=heading, body=body)
         dialog.add_response("cancel", "Cancel")
         dialog.add_response("write", "Replace" if found else "Write")
