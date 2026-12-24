@@ -239,6 +239,13 @@ test("names with $ go into the text as they are", () => {
   assert.strictEqual(M.requestSheet({ type: "pin", label: "$'end" }).title, "Pair with $'end")
 })
 
+test("a failed pairing's message goes through the catalog", () => {
+  const fr = (key, english) => key === "bluetooth.pairingFailedCode" ? "Échec de l’appairage. Vérifiez le code" : english
+  let s = M.pairingStep(null, { event: "start", address: "AA" }, fr)
+  s = M.pairingStep(s, { event: "result", op: "pair", address: "AA", ok: false, error: "org.bluez.Error.AuthenticationFailed" }, fr)
+  assert.strictEqual(s.error, "Échec de l’appairage. Vérifiez le code")
+})
+
 let failed = 0
 for (const [name, fn] of tests) {
   try {
