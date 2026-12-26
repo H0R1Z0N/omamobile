@@ -3,10 +3,12 @@
 """Open web links read from NFC tags in the logged-in user's browser.
 
 neard publishes each NDEF record it reads as an org.neard.Record object on the
-system bus. Only root may call neard, so this runs as a root service: it
-watches for new records, keeps http and https URIs only, and opens each one
-in the active graphical session through that user's systemd manager (which
-has the session's WAYLAND_DISPLAY), with omamobile-launch: on the browser's
+system bus. neard's D-Bus policy lets root and the user at the screen call it
+(the NFC Tags app does, as that user); this runs as a root service, because it
+also restarts neard and reaches whichever user's session is active. It watches
+for new records, keeps http and https URIs only, and opens each one in the
+active graphical session through that user's systemd manager (which has the
+session's WAYLAND_DISPLAY), with omamobile-launch: on the browser's
 own screen, as every launch on the phone. A tag that stays on the phone is read
 once; neard reads it again only after it is lifted and tapped again.
 While the NFC Tags app (omanfc) is in front, its links are left to the app.
@@ -21,6 +23,7 @@ And it polls only while the screen is lit, as stock Android does: with every
 display connector off (DPMS) for SCREEN_OFF_SECONDS, the poll loop stops,
 and it starts again when the screen comes on. A poll loop is the radio
 searching for cards, which costs the Pixel 9a about 60 mA.
+The NFC Tags app leaves a loop that was stopped here alone.
 """
 import fcntl
 import glob

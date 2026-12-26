@@ -24,6 +24,7 @@ PROPERTIES = "org.freedesktop.DBus.Properties"
 
 CONFIRM_SECONDS = 8
 POLL_RETRY_SECONDS = 3
+NEARD_START_SECONDS = 5  # omamobile-nfc-open starts polling 2 s after neard
 MAX_BYTES = 800  # of link or text; the common tags hold 140 to 880 in all
 
 # What a tag may ask the phone to open. Anything else is only shown.
@@ -111,7 +112,9 @@ class Tags:
         self.running = False
         self.denied = False
         self.active = False   # poll only while the app is in front
+        self.wanted = False   # came to the front and saw no poll loop yet
         self.started = None   # the adapter whose poll loop we started
+        self.missed = False   # neard wasn't there: it is about to start
         self.poll_timer = 0
         self.job = None       # the write under way
         for name, handler in (("InterfacesAdded", self._added), ("InterfacesRemoved", self._removed)):
@@ -154,6 +157,10 @@ class Tags:
 
     def _appeared(self, _bus, _name, _owner):
         self.running = True
+        if self.missed and not self.poll_timer:
+            # omamobile-nfc-open goes first: a loop of ours would end with us.
+            self.poll_timer = GLib.timeout_add_seconds(NEARD_START_SECONDS, self._poll_again)
+        self.missed = False
         self.bus.call(NEARD, "/", OBJECTS, "GetManagedObjects", None, None,
                       Gio.DBusCallFlags.NO_AUTO_START, -1, None, self._listed)
 
@@ -169,6 +176,7 @@ class Tags:
         self.running = self.denied = False
         self.objects = {}
         self.started = None
+        self.missed = True
         self._end_write("NFC stopped while writing. Read the tag to see what it holds.")
         self._changed()
 
@@ -200,6 +208,11 @@ class Tags:
         interface, changed, _invalidated = parameters.unpack()
         if path in self.objects:
             self.objects[path].setdefault(interface, {}).update(changed)
+            # neard also ends the loop for each tag it finds, but then says so
+            # together with the new Mode, and starts it again (ConstantPoll).
+            # Polling alone: someone stopped it, and it is no longer ours.
+            if path == self.started and changed.get("Polling") is False and "Mode" not in changed:
+                self.started = None
             self._changed()
 
     def _changed(self):
@@ -209,6 +222,8 @@ class Tags:
     # Looking for tags
 
     def set_active(self, active):
+        if active and not self.active:
+            self.wanted = True
         self.active = active
         if active:
             self._poll()
@@ -218,19 +233,26 @@ class Tags:
 
     def _poll(self):
         """Start the poll loop if nobody has. omamobile-nfc-open normally
-        does; this is for a phone where only neard runs."""
+        does; this is for a phone where only neard runs. Once each time the
+        app comes to the front: a loop that stops later was stopped on
+        purpose, such as for a dark screen, and the window stays active then."""
         path, adapter = self._first(ADAPTER)
-        if not self.active or self.poll_timer or self.status() != "ready" \
-                or adapter.get("Polling") or self.tag()[0]:
+        if adapter and adapter.get("Polling"):
+            self.wanted = False
+        if not self.active or not self.wanted or self.poll_timer or self.status() != "ready" or self.tag()[0]:
             return
         self.poll_timer = GLib.timeout_add_seconds(POLL_RETRY_SECONDS, self._poll_again)
 
         def started(bus, result):
             try:
                 bus.call_finish(result)
-                self.started = path
             except GLib.Error:
-                pass  # InProgress: someone else was first; or retried below
+                return  # someone else was first, or it is tried again
+            self.wanted = False
+            if self.active:
+                self.started = path
+            else:  # the app left the front meanwhile
+                self._call(path, ADAPTER, "StopPollLoop")
         self.bus.call(NEARD, path, ADAPTER, "StartPollLoop", GLib.Variant("(s)", ("Initiator",)),
                       None, Gio.DBusCallFlags.NO_AUTO_START, -1, None, started)
 

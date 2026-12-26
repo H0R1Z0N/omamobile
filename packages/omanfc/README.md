@@ -50,8 +50,16 @@ it holds a lock on `$XDG_RUNTIME_DIR/omanfc.lock`, and the service then leaves
 the link to the app. It is a lock and not a flag file, so a crash can't leave
 links switched off.
 
+The poll loop belongs to that service too. The app starts one only if there is
+none when it comes to the front, once, and ends it when it leaves. A loop that
+is stopped meanwhile, as the service does for a dark screen, stays stopped.
+
 ## Access
 
 No rule of our own. neard's D-Bus policy allows root and `at_console` users,
 and on the phone (`dbus-broker`) that covers the session's user: checked on a
 Pixel 3a with no policy file added.
+
+## Checked on
+
+The Pixel 3a only. No other phone has run this app yet.

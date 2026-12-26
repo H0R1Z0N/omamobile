@@ -58,6 +58,7 @@ address = os.environ["DBUS_SESSION_BUS_ADDRESS"]
 flags = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
 bus, theirs = (Gio.DBusConnection.new_for_address_sync(address, flags, None, None) for _ in range(2))
 changes = []
+tags.POLL_RETRY_SECONDS = tags.NEARD_START_SECONDS = 1
 app = tags.Tags(bus, lambda: changes.append(1))
 until(lambda: changes)
 case("no neard", app.status(), "stopped")
@@ -66,10 +67,39 @@ case("neard starts", until(lambda: app.status() == "ready"))
 case("in the background it doesn't look for tags", "StartPollLoop" in neard.calls, False)
 app.set_active(True)
 case("in front it does", until(lambda: "StartPollLoop" in neard.calls))
-neard.property(ADAPTER, "org.neard.Adapter", "Powered", False)
+neard.property(ADAPTER, "org.neard.Adapter", Powered=False)
 case("switched off", until(lambda: app.status() == "off"))
-neard.property(ADAPTER, "org.neard.Adapter", "Powered", True)
+neard.property(ADAPTER, "org.neard.Adapter", Powered=True)
 until(lambda: app.status() == "ready")
+
+# Who polls. "service" stands for omamobile-nfc-open: a connection of its own.
+service = Gio.DBusConnection.new_for_address_sync(address, flags, None, None)
+def polling():
+    return app.objects.get(ADAPTER, {}).get("org.neard.Adapter", {}).get("Polling")
+def serve(method):
+    service.call(NEARD, ADAPTER, "org.neard.Adapter", method,
+                 GLib.Variant("(s)", ("Initiator",)) if method == "StartPollLoop" else None, None, 0, -1, None, None)
+    until(lambda: polling() is (method == "StartPollLoop"))
+def settle():  # longer than a retry
+    until(lambda: False, 1.3)
+NEARD = "org.neard"
+until(lambda: polling() and app.started); settle()
+neard.tap([]); until(lambda: app.tag()[0]); neard.lift(); until(lambda: polling() and not app.tag()[0])
+neard.calls.clear(); app.set_active(False)
+case("its own loop ends with it, also after a tag", until(lambda: polling() is False) and neard.calls, ["StopPollLoop"])
+app.set_active(True); until(lambda: polling() and app.started); settle()
+neard.calls.clear(); serve("StopPollLoop"); app.set_active(True); settle()
+case("stopped by the service: it isn't started again", neard.calls, ["StopPollLoop"])
+serve("StartPollLoop"); neard.calls.clear(); app.set_active(False); settle()
+case("the service's loop goes on when the app leaves", (neard.calls, polling()), ([], True))
+serve("StopPollLoop"); neard.calls.clear(); app.set_active(True)
+case("back in front, it looks for tags again", until(lambda: polling() and app.started) and neard.calls, ["StartPollLoop"])
+neard.stop(); until(lambda: app.status() == "stopped"); app.set_active(False); app.set_active(True); settle()
+neard.objects[ADAPTER]["org.neard.Adapter"]["Polling"] = False; neard.calls.clear(); neard.own()
+until(lambda: app.status() == "ready"); until(lambda: False, 0.3)
+case("neard starts under the app: the service goes first", "StartPollLoop" in neard.calls, False)
+case("and without a service the app does it", until(lambda: "StartPollLoop" in neard.calls))
+until(lambda: app.started)
 
 old = [{"Type": "Text", "Representation": f"n{i}"} for i in range(12)]
 neard.tap(old)
