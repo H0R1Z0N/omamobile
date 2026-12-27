@@ -582,7 +582,9 @@ Item {
             anchors.margins: Style.spacing.xxl
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
-            text: root.failureSsid ? root.failureSsid + ": " + root.failureText : root.failureText
+            text: root.failureSsid
+              ? root.tr("wifi.failureFor").replace("%1", function() { return root.failureSsid }).replace("%2", function() { return root.failureText })
+              : root.failureText
             color: root.foreground
             font.family: Style.font.family
             font.pixelSize: Style.font.body
