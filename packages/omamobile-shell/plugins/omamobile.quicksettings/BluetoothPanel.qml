@@ -709,7 +709,9 @@ Item {
         BorderSurface {
           id: banner
           readonly property string message: root.failureText
-            ? (root.failureAddress ? root.labelFor(root.failureAddress) + ": " : "") + root.failureText
+            ? (root.failureAddress
+                ? root.tr("bluetooth.failureFor").replace("%1", function() { return root.labelFor(root.failureAddress) }).replace("%2", function() { return root.failureText })
+                : root.failureText)
             : (root.helperError && root.enabled ? root.tr("bluetooth.helperLimited").replace("%1", function() { return root.helperError }) : "")
           visible: message !== ""
           anchors.top: visibleRow.bottom
