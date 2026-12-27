@@ -18,6 +18,7 @@
   "bluetooth.disconnect": "Déconnecter",
   "bluetooth.disconnecting": "Déconnexion…",
   "bluetooth.enterName": "Saisissez un nom",
+  "bluetooth.failureFor": "%1 : %2",
   "bluetooth.forget": "Oublier",
   "bluetooth.forgetting": "Oubli…",
   "bluetooth.helperFailed": "Échec de l'assistant d'appairage",
