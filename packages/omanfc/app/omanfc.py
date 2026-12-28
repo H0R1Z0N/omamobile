@@ -15,6 +15,8 @@ import tags  # noqa: E402
 
 APP_ID = "org.omamobile.NfcTags"
 SETTLE_MS = 200  # a tag and its records arrive as separate signals
+SUMMARY_RECORDS = 4  # listed in the "replace?" question, each cut to
+SUMMARY_LENGTH = 60
 
 # status: (title, text)
 STATUS = {
@@ -35,7 +37,8 @@ def describe(record):
     text = record.get("Representation") or ""
     if uri:
         title = LINK_NAMES.get(tags.scheme(uri), "Link")
-        return title, f"{text}\n{uri}" if text else uri, uri if tags.openable(uri) else None
+        # The address first: the text is the tag's own, and may pose as another one.
+        return title, f"{uri}\n{text}" if text else uri, uri if tags.openable(uri) else None
     if kind == "Text":
         return "Text", text, None
     if kind == "AAR":
@@ -44,6 +47,21 @@ def describe(record):
         mime = record.get("MIME") or "unknown type"
         return ("Wi-Fi login", "", None) if "wfa.wsc" in mime else ("Data", mime, None)
     return kind or "Unknown", "This app can't show this kind of record.", None
+
+
+def summary(found):
+    """What a tag holds, for the question: a line per record, whatever line
+    breaks are in it, so that no record can push the others out of view."""
+    lines = []
+    for record in found[:SUMMARY_RECORDS]:
+        title, text, _link = describe(record)
+        text = " ".join(text.split())
+        if len(text) > SUMMARY_LENGTH:
+            text = text[:SUMMARY_LENGTH - 1] + "…"
+        lines.append(f"{title}: {text}" if text else title)
+    if len(found) > SUMMARY_RECORDS:
+        lines.append(f"and {len(found) - SUMMARY_RECORDS} more")
+    return "\n".join(lines)
 
 
 class Window(Adw.ApplicationWindow):
@@ -244,10 +262,13 @@ class Window(Adw.ApplicationWindow):
             return
         self._waiting("Tag found", "Keep it against the back of the phone.")
         heading = "Replace what's on this tag?" if found else "Write to this tag?"
-        body = describe(found[0])[1][:200] if found else \
+        body = summary(found) if found else \
             ("It looks empty. Writing may set it up as an NFC tag first, which can't be undone. "
              "Bank cards, transit tickets, door cards and game figures look empty too: "
              "never write to those.")
+        if not found and tags.long_for_blank(self.pending):
+            body += ("\n\nThis is long for a blank tag: it may be refused, "
+                     "with the tag already changed for good.")
         dialog = Adw.AlertDialog(heading=heading, body=body)
         dialog.add_response("cancel", "Cancel")
         dialog.add_response("write", "Replace" if found else "Write")

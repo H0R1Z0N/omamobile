@@ -26,6 +26,10 @@ CONFIRM_SECONDS = 8
 POLL_RETRY_SECONDS = 3
 NEARD_START_SECONDS = 5  # omamobile-nfc-open starts polling 2 s after neard
 MAX_BYTES = 800  # of link or text; the common tags hold 140 to 880 in all
+# neard sets a blank Type 2 tag up as one of 48 bytes, whatever its real size,
+# and only then refuses a message over 45 (src: nfctype2_write()). Around a
+# text go 7 of those ("en"), around a link 5.
+BLANK_BYTES = 38
 
 # What a tag may ask the phone to open. Anything else is only shown.
 OPENABLE = ("http", "https", "tel", "mailto", "geo")
@@ -69,6 +73,16 @@ def text_record(typed):
     if "\0" in typed or len(typed.encode()) > MAX_BYTES:
         raise ValueError("That text is too long for a tag.")
     return {"Type": "Text", "Encoding": "UTF-8", "Language": "en", "Representation": typed}
+
+
+def long_for_blank(record):
+    """May neard refuse this record on a blank tag after it changed the tag?"""
+    value = record.get("URI") or record.get("Representation") or ""
+    for prefix in ("https://", "http://", "tel:", "mailto:"):  # one byte on the tag
+        if record["Type"] == "URI" and value.startswith(prefix):
+            value = value[len(prefix):]
+            break
+    return len(value.encode()) > BLANK_BYTES
 
 
 def same_record(found, wanted):

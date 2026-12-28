@@ -51,6 +51,16 @@ def answer(label):
     """Answer the question, once it is really on the screen."""
     return until(lambda: window.question and label in words(window.question[0])) and press(label, window.question[0])
 
+# A tag's own words can't hide the address, or the other records.
+bait = {"Type": "SmartPoster", "URI": "https://evil.example/x", "Representation": "https://bank.example" + "\n" * 40}
+case("the address comes before a tag's title", omanfc.describe(bait)[1].split("\n")[0], "https://evil.example/x")
+case("and is what Open uses", omanfc.describe(bait)[2], "https://evil.example/x")
+wifi = {"Type": "MIME", "MIME": "application/vnd.wfa.wsc"}
+note = {"Type": "Text", "Representation": "a\n\n\nb " + "x" * 100}
+case("the question has a line for each record", omanfc.summary([wifi, bait, note]).split("\n"),
+     ["Wi-Fi login", "Web link: https://evil.example/x https://bank.example", "Text: a b " + "x" * 55 + "…"])
+case("and counts the rest", omanfc.summary([note] * 7).split("\n")[4:], ["and 3 more"])
+
 os.environ["OMANFC_TEST_BUS"] = "1"
 address = os.environ["DBUS_SESSION_BUS_ADDRESS"]
 flags = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
@@ -80,14 +90,16 @@ case("asks for a link first", until(lambda: shows("Type a link first")))
 window.link.set_text("example.org/hello")
 press("Write to a tag")
 case("waits for a tag", until(lambda: shows("Hold a tag to the phone")))
-neard.tap([{"Type": "Text", "Representation": "the old text"}])
-case("asks before it replaces", until(lambda: shows("Replace what's on this tag?")) and shows("the old text"))
+neard.tap([wifi, {"Type": "Text", "Representation": "the old text"}])
+case("asks before it replaces, and lists every record",
+     until(lambda: shows("Replace what's on this tag?")) and shows("Wi-Fi login") and shows("the old text"))
 case("nothing is written before the answer", "Write" in neard.calls, False)
 neard.lift()
 case("tag taken away: the question goes, it waits again", until(lambda: window.question is None and shows("Hold a tag to the phone")))
 wait(0.5)
 neard.tap([])
 case("an empty tag gets the warning about cards", until(lambda: shows("can't be undone")))
+case("a short link gets none about its length", shows("long for a blank tag"), False)
 case("answers", answer("Write"))
 case("back at the first page, with what the tag now holds",
      until(lambda: window.nav.get_visible_page().get_tag() == "read" and shows("https://example.org/hello")))
@@ -106,6 +118,11 @@ neard.lift(); neard.tap([], read_only=True); wait(0.4)
 press("Write"); wait(0.5); press("Write to a tag")
 case("a locked tag can't be written", until(lambda: shows("This tag is locked"))); wait(0.3)
 case("and isn't tried", neard.calls.count("Write"), 1)
+window.nav.pop_to_tag("read"); wait(0.5); neard.lift(); wait(0.3)
+press("Write"); wait(0.5); window.text.set_text("y" * 60); press("Write to a tag"); wait(0.3); neard.tap([])
+case("a long text on an empty tag gets one", until(lambda: shows("long for a blank tag")))
+case("and still nothing is written", neard.calls.count("Write"), 1)
+answer("Cancel"); wait(0.3)
 neard.stop()
 case("neard stops", until(lambda: shows("NFC isn't running")))
 window.close()

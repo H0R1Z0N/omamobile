@@ -20,6 +20,7 @@ It needs `omamobile-shell` 0.2.186 or newer, and a running `neard`:
 ## Reading
 
 - Text and links are shown as they are on the tag, never as markup.
+- A link's address comes first, above the title the tag gives it.
 - Nothing opens by itself. "Open" is offered for web, phone, e-mail and map
   links only; any other link can be copied.
 - Wi-Fi logins, contacts and other data are named, not used.
@@ -33,13 +34,17 @@ It needs `omamobile-shell` 0.2.186 or newer, and a running `neard`:
   worked, neard reads the tag again and publishes its records again. The app
   waits for that and compares. If nothing comes back in 8 seconds, it says
   the tag wasn't written.
-- **It always asks first**, and shows what would be replaced.
+- **It always asks first**, and lists the records that would be replaced: the
+  first four, a line each, then how many more there are.
 - **An empty-looking tag gets a stronger warning.** neard formats a tag that
   has no NFC data before it writes to it. On Type 2 chips (NTAG, Ultralight)
   that is the capability container in page 3, which can't be erased again
   (`nfctype2_format()` in neard's `plugins/nfctype2.c`). Transit
   tickets and game figures can use the same chips and look the same, and neard
   doesn't say which is which.
+- **A long record on a blank tag gets another sentence.** neard sets the tag up
+  as one of 48 bytes, whatever its real size, and checks the length after that:
+  more than about 38 characters may be refused with the tag already changed.
 - A locked tag is refused before any write. The app never locks one.
 - One record, up to 800 bytes. neard refuses what is too big for the tag.
 

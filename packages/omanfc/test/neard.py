@@ -39,6 +39,12 @@ case("text keeps its spaces and accents", tags.text_record(" é \n")["Representa
 for typed in ("", " \n", "a\0b", "é" * 401):
     case(f"no text from {typed[:8]!r}", reason(tags.text_record, typed), "refused")
 
+# neard sets a blank tag up before it finds a record too long for it
+for record, want in ((tags.link_record("example.org"), False), (tags.link_record("https://" + "a" * 38), False),
+                     (tags.link_record("https://" + "a" * 39), True), (tags.link_record("geo:" + "1" * 38), True),
+                     (tags.text_record("a" * 38), False), (tags.text_record("a" * 39), True), (tags.text_record("é" * 20), True)):
+    case(f"{str(list(record.values())[-1])[:14]!r}... is {'long' if want else 'fine'} for a blank tag", tags.long_for_blank(record), want)
+
 # What a tag may open
 for uri, want in (("https://example.org", True), ("TEL:5550100", True), ("file:///etc/passwd", False), ("javascript:x", False),
                   ("https://example.org/\nx", False), ("https://a b", False), ("example.org", False)):
