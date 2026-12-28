@@ -49,7 +49,7 @@ private slots:
         QVERIFY(QDir(m_stubs.path()).mkpath("all"));
         QFile all(stubs("all") + "/accessibility.sh");
         QVERIFY(all.open(QIODevice::WriteOnly));
-        all.write("printf '%s\\n' '{\"text\":{\"available\":true,\"size\":14,\"sizes\":[12,14,16,18]},\"animations\":{\"available\":true,\"on\":false},\"longpress\":{\"available\":true,\"on\":true}}'\n");
+        all.write("printf '%s\\n' '{\"text\":{\"available\":true,\"size\":14,\"sizes\":[12,14,16,18]},\"animations\":{\"available\":true,\"on\":false},\"longpress\":{\"available\":true,\"on\":true},\"powerhold\":{\"available\":true,\"value\":\"torch\",\"torch\":true,\"dictation\":true}}'\n");
         // a phone whose Bluetooth service crashed; `start` brings it back, except in "off", where it fails again
         for (const char *dir : {"on", "off"}) {
             QFile v(stubs(dir) + "/services.sh");

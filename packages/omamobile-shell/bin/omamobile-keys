@@ -13,6 +13,8 @@
 #                      nothing while the omamobile-sleep toggle is off)
 #   power, held 0.6 s  unlocked: Omarchy's system menu, while still held
 #                      locked: screen on
+#                      with ~/.config/omamobile/power-dictation, unlocked:
+#                      dictation instead of the menu, until power is let go
 #   power, held 2 s    dark, with ~/.config/omamobile/power-torch: the torch on
 #                      or off; the screen stays dark (off by default)
 #   power + volume down together: screenshot (Omarchy's, full screen)
@@ -63,6 +65,25 @@ toggle_torch() {
   else
     brightnessctl --device=white:torch --quiet set 100%
   fi
+}
+# Power held 0.6 s on an unlocked, lit phone: dictation instead of the system
+# menu. Off unless ~/.config/omamobile/power-dictation exists. The locked
+# phone never listens.
+power_dictation_enabled() { [[ -f ${XDG_CONFIG_HOME:-$HOME/.config}/omamobile/power-dictation ]]; }
+# What a held power key does, for Settings > Accessibility: menu (neither file
+# above), torch or dictation. With both files, by hand, each does its own.
+power_hold() {
+  local d=${XDG_CONFIG_HOME:-$HOME/.config}/omamobile
+  case ${1:-} in
+    '') ;;
+    menu) rm -f "$d/power-torch" "$d/power-dictation" ;;
+    torch) mkdir -p "$d" && : >"$d/power-torch" && rm -f "$d/power-dictation" ;;
+    dictation) mkdir -p "$d" && : >"$d/power-dictation" && rm -f "$d/power-torch" ;;
+    *) echo "Usage: omamobile-keys power-hold [menu|torch|dictation]" >&2; return 1 ;;
+  esac || return 1
+  if power_torch_enabled; then echo torch
+  elif power_dictation_enabled; then echo dictation
+  else echo menu; fi
 }
 # A call keeps the screen dark for the ear: a long press then is no torch.
 in_call() {
@@ -116,6 +137,18 @@ start_ptt() {
   touch "$state/chord" "$state/ptt"
   rm -f "$state/power"
   voice_call keyPress
+}
+
+# Power alone, held: talk until it is let go. The power file stays (unlike the
+# chord's), so volume down can tell this from the chord's push-to-talk.
+start_power_dictation() {
+  touch "$state/ptt"
+  # Let go meanwhile: its release found no ptt to end, so don't start.
+  if [[ ! -f $state/power ]]; then
+    rm -f "$state/ptt"
+    return 0
+  fi
+  voice_call press
 }
 
 screensaver_up() {
@@ -221,6 +254,8 @@ long_press() {
   if locked; then
     # Lit already: nothing to wake.
     screen_off && wake_locked
+  elif power_dictation_enabled && ! in_call; then
+    start_power_dictation
   else
     omarchy-menu toggle system
   fi
@@ -410,6 +445,8 @@ long_press() {
   touch "$state/long"
   if locked; then
     wake_locked
+  elif power_dictation_enabled && ! in_call; then
+    start_power_dictation
   else
     omarchy-menu toggle system
   fi
@@ -541,8 +578,14 @@ case "${1:-}" in
     press=$(now)
     previous=$(cat "$state/volume-down" 2>/dev/null || echo 0)
     echo "$press" >"$state/volume-down"
+    # Dictation on a held power key: Hyprland drops power's release once this
+    # key went down, so this press ends it, and takes no screenshot.
+    if [[ -f $state/ptt && -f $state/power ]]; then
+      rm -f "$state/ptt" "$state/power" "$state/long"
+      touch "$state/chord"
+      voice_call release
     # Power still held, or pressed just before: the screenshot chord.
-    if [[ -f $state/power ]]; then
+    elif [[ -f $state/power ]]; then
       chord
     # The Camera app in front: a photo, once per press.
     elif camera_in_front; then
@@ -565,7 +608,8 @@ case "${1:-}" in
     # The only volume release that does anything: the end of push-to-talk.
     rm -f "$state/volume-up-held"
     if [[ -f $state/ptt ]]; then
-      rm -f "$state/ptt"
+      # Dictation on a held power key: power's own release won't come either.
+      rm -f "$state/ptt" "$state/power"
       voice_call keyRelease
     fi
     ;;
@@ -635,8 +679,11 @@ case "${1:-}" in
     lock_phone
     lock_dark
     ;;
+  power-hold)
+    power_hold "${2:-}"
+    ;;
   *)
-    echo "Usage: omamobile-keys power-down|power-up|volume-down|volume-up|volume-up-release|wake|double-tap|dark-unlocked" >&2
+    echo "Usage: omamobile-keys power-hold|power-down|power-up|volume-down|volume-up|volume-up-release|wake|double-tap|dark-unlocked" >&2
     exit 1
     ;;
 esac

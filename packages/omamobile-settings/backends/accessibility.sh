@@ -4,7 +4,8 @@
 # Settings is never a second writer:
 #   accessibility.sh get                 {"text":{"available":true,"size":12,"sizes":[12,14,16,18]},
 #                                         "animations":{"available":true,"on":true},
-#                                         "longpress":{"available":true,"on":false}}
+#                                         "longpress":{"available":true,"on":false},
+#                                         "powerhold":{"available":true,"value":"menu","torch":true,"dictation":true}}
 #   accessibility.sh set text N          N is 12 (the default), 14, 16 or 18. omarchy-display-text-size N, or `reset`
 #                                        for 12: the Omarchy shell's font base-size (~/.config/omarchy/shell.toml
 #                                        [font]), GNOME/GTK's text-scaling-factor and the terminals' font size, together.
@@ -23,6 +24,11 @@
 #                                        its user unit, which runs only while the file exists. Available when the unit
 #                                        is installed and wlrctl, which sends the click, is on PATH. The answer is read
 #                                        back from the file.
+#   accessibility.sh set powerhold menu|torch|dictation
+#                                        What holding the power button does, through `omamobile-keys power-hold`
+#                                        (omamobile-shell), which keeps the choice and answers with it. An
+#                                        omamobile-keys without power-hold reads as unavailable. "torch" and
+#                                        "dictation" say whether the phone has that light, and Voxtype.
 # A control whose Omarchy command is missing reads {"available":false}. A set that does not read back as asked
 # answers with the value read and an "error". Only what is named above is read back: the GTK factor and the terminal
 # sizes are Omarchy's command's own business and are not checked here. Every command runs under `timeout`.
@@ -34,16 +40,17 @@ verb=${1:-}; key=${2:-}; value=${3:-}
 fail() { printf '{"error":"%s"}\n' "$1"; exit 2; }
 sizes=(12 14 16 18)
 case $verb in
-  get) [[ $# -eq 1 ]] || fail "usage: get | set text N | set animations on|off | set longpress on|off" ;;
+  get) [[ $# -eq 1 ]] || fail "usage: get | set text N | set animations on|off | set longpress on|off | set powerhold menu|torch|dictation" ;;
   set)
-    [[ $# -eq 3 ]] || fail "usage: get | set text N | set animations on|off | set longpress on|off"
+    [[ $# -eq 3 ]] || fail "usage: get | set text N | set animations on|off | set longpress on|off | set powerhold menu|torch|dictation"
     case $key in
       text) [[ " ${sizes[*]} " == *" $value "* ]] || fail "text size must be 12, 14, 16 or 18" ;;
       animations) [[ $value == on || $value == off ]] || fail "animations must be on or off" ;;
+      powerhold) [[ $value == menu || $value == torch || $value == dictation ]] || fail "powerhold must be menu, torch or dictation" ;;
       longpress) [[ $value == on || $value == off ]] || fail "longpress must be on or off" ;;
-      *) fail "usage: get | set text N | set animations on|off | set longpress on|off" ;;
+      *) fail "usage: get | set text N | set animations on|off | set longpress on|off | set powerhold menu|torch|dictation" ;;
     esac ;;
-  *) fail "usage: get | set text N | set animations on|off | set longpress on|off" ;;
+  *) fail "usage: get | set text N | set animations on|off | set longpress on|off | set powerhold menu|torch|dictation" ;;
 esac
 export OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
 
@@ -67,6 +74,14 @@ flagfile=$HOME/.local/state/omarchy/toggles/hypr/no-animations.lua
 lpfile=$HOME/.local/state/omarchy/toggles/omamobile-longpress-menu
 lpunit=omamobile-longpress-menu.service
 lp_available() { have wlrctl && have systemctl && timeout 3 systemctl --user cat "$lpunit" >/dev/null 2>&1; }
+
+ph_value() {
+  local v
+  have omamobile-keys && v=$(timeout 3 omamobile-keys power-hold 2>/dev/null) || return 1
+  [[ $v == menu || $v == torch || $v == dictation ]] && echo "$v"
+}
+has_torch() { have brightnessctl && timeout 3 brightnessctl --device=white:torch get >/dev/null 2>&1; }
+has_dictation() { have voxtype; }
 
 # The shell's base-size under [font] in ~/.config/omarchy/shell.toml, read the way omarchy-display-text-size reads it;
 # 12 (Omarchy's default) when it is not set. A value that is not a whole number reads as -1 (set elsewhere by hand).
@@ -110,6 +125,12 @@ if [[ $verb == set && $key == text ]]; then
   if [[ $(text_size) != "$value" ]]; then
     if ((rc != 0)); then err="the text size command failed"; else err="the text size did not change"; fi
   fi
+elif [[ $verb == set && $key == powerhold ]]; then
+  ph_value >/dev/null || fail "this version of the shell has no power button choice"
+  [[ $value != torch ]] || has_torch || fail "this phone has no torch"
+  [[ $value != dictation ]] || has_dictation || fail "dictation is not installed"
+  timeout 5 omamobile-keys power-hold "$value" >/dev/null 2>&1 || true
+  [[ $(ph_value || true) == "$value" ]] || err="the power button choice did not change"
 elif [[ $verb == set && $key == longpress ]]; then
   lp_available || fail "the long-press menu or wlrctl is not installed"
   if [[ $value == on ]]; then
@@ -159,9 +180,16 @@ lp_json() {
   if lp_available; then printf '{"available":true,"on":%s}' "$([[ -f $lpfile ]] && echo true || echo false)"
   else printf '{"available":false}'; fi
 }
+ph_json() {
+  local v
+  if v=$(ph_value); then
+    printf '{"available":true,"value":"%s","torch":%s,"dictation":%s}' "$v" \
+      "$(has_torch && echo true || echo false)" "$(has_dictation && echo true || echo false)"
+  else printf '{"available":false}'; fi
+}
 [[ -n ${nolive:-} ]] && err="no running Hyprland answered; saved for its next start"
 if [[ -n $err ]]; then
-  printf '{"text":%s,"animations":%s,"longpress":%s,"error":"%s"}\n' "$(text_json)" "$(anim_json)" "$(lp_json)" "$err"
+  printf '{"text":%s,"animations":%s,"longpress":%s,"powerhold":%s,"error":"%s"}\n' "$(text_json)" "$(anim_json)" "$(lp_json)" "$(ph_json)" "$err"
 else
-  printf '{"text":%s,"animations":%s,"longpress":%s}\n' "$(text_json)" "$(anim_json)" "$(lp_json)"
+  printf '{"text":%s,"animations":%s,"longpress":%s,"powerhold":%s}\n' "$(text_json)" "$(anim_json)" "$(lp_json)" "$(ph_json)"
 fi

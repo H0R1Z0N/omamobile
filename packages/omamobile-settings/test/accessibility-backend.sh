@@ -45,7 +45,7 @@ chmod +x "$tmp/bin/"*
 run() { env -i HOME="$H" PATH="$tmp/bin:$tmp/base" HYPRLAND_INSTANCE_SIGNATURE="${SIG-none}" XDG_RUNTIME_DIR="$tmp" T="$tmp" \
   TEXTFAIL="${TEXTFAIL:-}" TEXTSTUCK="${TEXTSTUCK:-}" TEXTLATE="${TEXTLATE:-}" INTFORM="${INTFORM:-}" ANIMSTUCK="${ANIMSTUCK:-}" DOWN="${DOWN:-}" STALE="${STALE:-}" TOGGLEFAIL="${TOGGLEFAIL:-}" NOUNIT="${NOUNIT:-}" STARTFAIL="${STARTFAIL:-}" bash "$src/backends/accessibility.sh" "$@"; }
 check() { [[ $1 == "$2" ]] || { echo "FAIL ($3): got: $1 want: $2" >&2; exit 1; }; }
-ok='{"text":{"available":true,"size":%s,"sizes":[12,14,16,18]},"animations":{"available":true,"on":%s},"longpress":{"available":false}}'
+ok='{"text":{"available":true,"size":%s,"sizes":[12,14,16,18]},"animations":{"available":true,"on":%s},"longpress":{"available":false},"powerhold":{"available":false}}'
 
 check "$(run get)" "$(printf "$ok" 12 true)" "defaults"
 check "$(run set text 16)" "$(printf "$ok" 16 true)" "set text 16"
@@ -62,13 +62,13 @@ check "$(INTFORM=1 run set animations off)" "$(printf "$ok" 12 false)" "int form
 # no Hyprland session: the flag is saved, and the answer says nothing confirmed it took now
 check "$(SIG= DOWN=1 run set animations on)" "$(printf "$ok" 12 true | sed 's/}$/,"error":"no running Hyprland answered; saved for its next start"}/')" "no Hyprland session: set saves the flag and says it is unconfirmed"
 # a running Hyprland that does not answer: never the flag file just written, and the flag is put back
-check "$(DOWN=1 run set animations off)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false},"error":"Hyprland did not change its animations"}' "Hyprland silent after set"
+check "$(DOWN=1 run set animations off)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false},"powerhold":{"available":false},"error":"Hyprland did not change its animations"}' "Hyprland silent after set"
 [[ ! -e $H/.local/state/omarchy/toggles/hypr/no-animations.lua ]] || { echo "FAIL: flag not put back (silent)" >&2; exit 1; }
 # a reload that does not show: error, the flag is put back
-check "$(STALE=1 run set animations off)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false},"error":"Hyprland did not change its animations"}' "stale live value"
+check "$(STALE=1 run set animations off)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false},"powerhold":{"available":false},"error":"Hyprland did not change its animations"}' "stale live value"
 [[ ! -e $H/.local/state/omarchy/toggles/hypr/no-animations.lua ]] || { echo "FAIL: flag not put back (stale)" >&2; exit 1; }
 # the toggle wrote the flag, then failed (its reload): error, and the flag is put back
-check "$(TOGGLEFAIL=1 run set animations off)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false},"error":"the animations toggle failed"}' "toggle fails"
+check "$(TOGGLEFAIL=1 run set animations off)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false},"powerhold":{"available":false},"error":"the animations toggle failed"}' "toggle fails"
 [[ ! -e $H/.local/state/omarchy/toggles/hypr/no-animations.lua ]] || { echo "FAIL: flag not put back (toggle failed)" >&2; exit 1; }
 # the command ends non-zero after doing its work: the read-back decides
 check "$(TEXTLATE=1 run set text 14)" "$(printf "$ok" 14 true)" "late non-zero exit"
@@ -93,9 +93,9 @@ done
 [[ ! -s $T/calls ]] || { echo "FAIL: a rejected call ran a command" >&2; exit 1; }
 
 # a set that does not take answers with the value read back and an error
-check "$(TEXTSTUCK=1 run set text 18)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false},"error":"the text size did not change"}' "text stuck"
-check "$(TEXTFAIL=1 run set text 18)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false},"error":"the text size command failed"}' "text fails"
-check "$(ANIMSTUCK=1 run set animations off)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false},"error":"Hyprland did not change its animations"}' "animations stuck"
+check "$(TEXTSTUCK=1 run set text 18)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false},"powerhold":{"available":false},"error":"the text size did not change"}' "text stuck"
+check "$(TEXTFAIL=1 run set text 18)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false},"powerhold":{"available":false},"error":"the text size command failed"}' "text fails"
+check "$(ANIMSTUCK=1 run set animations off)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false},"powerhold":{"available":false},"error":"Hyprland did not change its animations"}' "animations stuck"
 
 # long press: unavailable without wlrctl or the unit; with both, on/off writes the toggle file and starts/stops the unit
 out=$(run set longpress on) && rc=0 || rc=$?
@@ -111,7 +111,7 @@ exit 0
 EOT
 chmod +x "$tmp/bin/wlrctl" "$tmp/bin/systemctl"
 lpf=$H/.local/state/omarchy/toggles/omamobile-longpress-menu
-lp='{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":true,"on":%s}}'
+lp='{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":true,"on":%s},"powerhold":{"available":false}}'
 check "$(run get)" "$(printf "$lp" false)" "longpress available, off by default"
 : > "$T/calls"
 check "$(run set longpress on)" "$(printf "$lp" true)" "longpress on"
@@ -122,16 +122,44 @@ check "$(run set longpress off)" "$(printf "$lp" false)" "longpress off"
 grep -qx 'systemctl --user stop omamobile-longpress-menu.service' "$T/calls" || { echo "FAIL: longpress off did not stop the unit" >&2; exit 1; }
 check "$(STARTFAIL=1 run set longpress on)" "$(printf "$lp" false | sed 's/}$/,"error":"the long-press menu did not start"}/')" "longpress: a unit that does not start is rolled back"
 [[ ! -e $lpf ]] || { echo "FAIL: toggle file left after a failed start" >&2; exit 1; }
-check "$(NOUNIT=1 run get)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false}}' "longpress without its unit"
+check "$(NOUNIT=1 run get)" '{"text":{"available":true,"size":12,"sizes":[12,14,16,18]},"animations":{"available":true,"on":true},"longpress":{"available":false},"powerhold":{"available":false}}' "longpress without its unit"
 for args in "set longpress maybe" "set longpress"; do
   out=$(run $args) && rc=0 || rc=$?
   check "$rc" 2 "rejects: $args"
 done
 rm "$tmp/bin/wlrctl" "$tmp/bin/systemctl"
 
+# power button: unavailable without an omamobile-keys that has power-hold; then the choice is read back from it
+printf '#!/bin/bash\necho Usage >&2; exit 1\n' > "$tmp/bin/omamobile-keys"; chmod +x "$tmp/bin/omamobile-keys"
+check "$(run get)" "$(printf "$ok" 12 true)" "an older omamobile-keys: no power button choice"
+out=$(run set powerhold torch) && rc=0 || rc=$?
+check "$rc" 2 "powerhold on an older shell"
+cat > "$tmp/bin/omamobile-keys" <<'EOT'
+#!/bin/bash
+[ "$1" = power-hold ] || exit 1
+[ -n "${2:-}" ] && [ ! -e "$T/hold-stuck" ] && echo "$2" > "$T/hold"
+cat "$T/hold" 2>/dev/null || echo menu
+EOT
+ph() { printf "$ok" 12 true | sed "s/\"powerhold\":{[^}]*}/\"powerhold\":{\"available\":true,\"value\":\"$1\",\"torch\":$2,\"dictation\":$3}/"; }
+check "$(run get)" "$(ph menu false false)" "power button: the menu, no torch or dictation on this phone"
+for v in torch dictation; do
+  out=$(run set powerhold $v) && rc=0 || rc=$?
+  check "$rc" 2 "powerhold $v without its part"
+done
+[[ ! -e $T/hold ]] || { echo "FAIL: a refused powerhold was saved" >&2; exit 1; }
+printf '#!/bin/bash\n[ "$*" = "--device=white:torch get" ]\n' > "$tmp/bin/brightnessctl"
+printf '#!/bin/bash\n' > "$tmp/bin/voxtype"
+chmod +x "$tmp/bin/brightnessctl" "$tmp/bin/voxtype"
+for v in torch dictation menu; do check "$(run set powerhold $v)" "$(ph $v true true)" "powerhold $v"; done
+: > "$T/hold-stuck"
+check "$(run set powerhold torch)" "$(ph menu true true | sed 's/}$/,"error":"the power button choice did not change"}/')" "powerhold stuck"
+out=$(run set powerhold maybe) && rc=0 || rc=$?
+check "$rc" 2 "rejects: set powerhold maybe"
+rm "$tmp/bin/omamobile-keys" "$tmp/bin/brightnessctl" "$tmp/bin/voxtype"
+
 # without Omarchy's commands both controls read as unavailable, and a set says why
 rm "$tmp/bin/omarchy-display-text-size" "$tmp/bin/omarchy-hyprland-toggle"
-check "$(run get)" '{"text":{"available":false},"animations":{"available":false},"longpress":{"available":false}}' "no Omarchy commands"
+check "$(run get)" '{"text":{"available":false},"animations":{"available":false},"longpress":{"available":false},"powerhold":{"available":false}}' "no Omarchy commands"
 out=$(run set text 14) && rc=0 || rc=$?
 check "$rc" 2 "set without the command"
 check "$out" "{\"error\":\"Omarchy's text size command is not installed\"}" "set without the command says why"

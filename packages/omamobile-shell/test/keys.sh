@@ -495,3 +495,37 @@ grep -q "^torch" "$log" && fail "power-torch on, in a call: a 2 s hold is no tor
 unset OMAMOBILE_SIT_STATE
 rm "$t/cfg/omamobile/power-torch"; unset XDG_CONFIG_HOME
 echo "ok - power held 2 s on a dark screen: the torch, only when power-torch is turned on"
+
+# omamobile-keys power-hold: what Settings reads and sets. One choice at a time.
+export XDG_CONFIG_HOME="$t/hold"
+[[ $(keys power-hold) == menu ]] || fail "power-hold: the menu by default"
+[[ $(keys power-hold torch) == torch && -f $t/hold/omamobile/power-torch ]] || fail "power-hold: torch"
+[[ $(keys power-hold dictation) == dictation && ! -f $t/hold/omamobile/power-torch ]] || fail "power-hold: dictation replaces torch"
+keys power-hold nonsense 2>/dev/null && fail "power-hold: refuses anything else"
+[[ $(keys power-hold) == dictation ]] || fail "power-hold: a refused value changes nothing"
+
+# Dictation: on an unlocked, lit phone a held power key talks until it is let
+# go, instead of the system menu. Never locked, never in a call.
+lit() { panel_on; echo true >"$t/dpms"; }
+echo false >"$t/locked"; echo foot >"$t/class"; lit
+hold 1.5
+[[ $(voice press) == 1 && $(voice keyRelease) == 1 ]] || fail "power-dictation: talks while power is held"
+grep -qE "omarchy-menu|omarchy-system-lock|^torch" "$log" && fail "power-dictation: no menu, lock or torch with it"
+hold 0.1; sleep 0.8
+[[ $(voice press) == 0 ]] || fail "power-dictation: a short press doesn't listen"
+grep -q "omarchy-system-lock" "$log" || fail "power-dictation: a short press still locks"
+lit; echo false >"$t/locked"
+reset; keys power-down; sleep 1.5; keys volume-down; sleep 0.7
+[[ $(voice release) == 1 ]] || fail "power-dictation: volume down ends it (power's release never comes)"
+grep -qE "screenshot|volume lower" "$log" && fail "power-dictation: volume down while talking does nothing else"
+[[ ! -f $t/run/omamobile-keys/ptt && ! -f $t/run/omamobile-keys/power ]] || fail "power-dictation: no press left behind"
+echo '{"calls": [{"state": "active"}]}' >"$t/sit-hold.json"
+export OMAMOBILE_SIT_STATE="$t/sit-hold.json"; hold 1.5; unset OMAMOBILE_SIT_STATE
+[[ $(voice press) == 0 ]] || fail "power-dictation: not in a call"
+echo true >"$t/locked"; hold 1.5
+[[ $(voice press) == 0 ]] || fail "power-dictation: never on the lock screen"
+echo false >"$t/locked"; keys power-hold menu >/dev/null; lit; hold 1.5
+[[ $(voice press) == 0 ]] || fail "power-hold menu: no dictation"
+grep -q "omarchy-menu toggle system" "$log" || fail "power-hold menu: the system menu again"
+unset XDG_CONFIG_HOME
+echo "ok - power held: the system menu, the torch or dictation, as chosen; dictation never locked or in a call"

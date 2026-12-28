@@ -18,6 +18,10 @@ ScrollView {
     property string anim: ""          // "on", "off", or "" before the first read
     property bool lpAvailable: false
     property string lp: ""            // "on", "off", or "" before the first read
+    property bool phAvailable: false
+    property string ph: ""            // "menu", "torch", "dictation", or "" before the first read
+    property bool phTorch: false      // the phone has a torch
+    property bool phDictation: false  // Voxtype is installed
     property string status: qsTr("Reading accessibility settings...")
     property bool busy: true
     property int reqId: -1
@@ -39,6 +43,12 @@ ScrollView {
         if (r.longpress !== undefined) {
             lpAvailable = r.longpress.available === true
             lp = lpAvailable && typeof r.longpress.on === "boolean" ? (r.longpress.on ? "on" : "off") : ""
+        }
+        if (r.powerhold !== undefined) {
+            phAvailable = r.powerhold.available === true
+            ph = phAvailable && typeof r.powerhold.value === "string" ? r.powerhold.value : ""
+            phTorch = r.powerhold.torch === true
+            phDictation = r.powerhold.dictation === true
         }
         if (r.error) { if (wasSet) { failed = true; contentItem.contentY = 0 }  // the message is at the top
             if (wasSet || !failed) status = r.error; return }
@@ -113,6 +123,29 @@ ScrollView {
         SettingsLabel {
             visible: page.lpAvailable
             text: qsTr("Holding a finger still in Brave, Chromium and other Chromium-based browsers opens their right-click menu, which they never show from touch. Other apps keep their own long press.")
+            color: backend.muted; font.pixelSize: SettingsStyle.fontPx(13); wrapMode: Text.Wrap; Layout.fillWidth: true
+        }
+
+        SettingsLabel { visible: page.phAvailable; text: qsTr("Hold power button"); font.weight: Font.DemiBold; color: backend.foreground; Layout.fillWidth: true; Layout.topMargin: 8 }
+        Flow {
+            visible: page.phAvailable
+            Layout.fillWidth: true; spacing: 8
+            Repeater {
+                // a choice the phone can't do is left out, unless it is the one set
+                model: [{ v: "menu", t: qsTr("Menu"), can: true }, { v: "torch", t: qsTr("Torch"), can: page.phTorch }, { v: "dictation", t: qsTr("Dictation"), can: page.phDictation }]
+                delegate: SettingsButton {
+                    required property var modelData
+                    visible: modelData.can || page.ph === modelData.v
+                    text: modelData.t; highlighted: page.ph === modelData.v; enabled: !page.setting
+                    onClicked: if (page.ph !== modelData.v) page.run(["set", "powerhold", modelData.v])
+                }
+            }
+        }
+        SettingsLabel {
+            visible: page.phAvailable
+            text: page.ph === "torch" ? qsTr("With the screen off, hold power for 2 seconds to turn the torch on or off. With the screen on, holding it opens the system menu.")
+                : page.ph === "dictation" ? qsTr("With the phone unlocked, hold power and talk, then let go: your words are typed. The menu stays in quick settings.")
+                : qsTr("Holding power opens the system menu.")
             color: backend.muted; font.pixelSize: SettingsStyle.fontPx(13); wrapMode: Text.Wrap; Layout.fillWidth: true
         }
     }
