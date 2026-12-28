@@ -71,5 +71,9 @@
   "starting": "Starten",
   "title": "Omarchy-update",
   "update": "Bijwerken",
-  "warning": "De update kan niet worden gestopt als hij eenmaal loopt. Houd de telefoon aan; de interface herstart aan het eind."
+  "warning": "De update kan niet worden gestopt als hij eenmaal loopt. Houd de telefoon aan; de interface herstart aan het eind.",
+  "overview.notChecked": "Kon niet controleren op updates",
+  "overview.installed": "Omarchy %1 is geïnstalleerd.",
+  "overview.unfinished": "De laatste update is niet voltooid",
+  "overview.unfinishedBody": "Er zijn geen pakketten meer om bij te werken, maar de stappen daarna zijn misschien niet uitgevoerd. Werk opnieuw bij om ze uit te voeren."
 }

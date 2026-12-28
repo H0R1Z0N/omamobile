@@ -69,5 +69,6 @@
   "verb.copy": "copier",
   "verb.done": "terminé",
   "verb.search": "rechercher",
-  "verb.type": "taper"
+  "verb.type": "taper",
+  "model.next": "Suivant"
 }

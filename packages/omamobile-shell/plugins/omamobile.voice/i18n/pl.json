@@ -71,5 +71,6 @@
   "verb.copy": "kopiuj",
   "verb.done": "gotowe",
   "verb.search": "szukaj",
-  "verb.type": "wpisz"
+  "verb.type": "wpisz",
+  "model.next": "Następny"
 }

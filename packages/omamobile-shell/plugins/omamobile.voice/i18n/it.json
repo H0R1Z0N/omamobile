@@ -70,5 +70,6 @@
   "verb.copy": "copia",
   "verb.done": "fine",
   "verb.search": "cerca",
-  "verb.type": "scrivi"
+  "verb.type": "scrivi",
+  "model.next": "Successivo"
 }

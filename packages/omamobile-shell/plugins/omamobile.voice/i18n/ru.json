@@ -71,5 +71,6 @@
   "verb.copy": "копировать",
   "verb.done": "готово",
   "verb.search": "искать",
-  "verb.type": "ввести"
+  "verb.type": "ввести",
+  "model.next": "Следующая"
 }

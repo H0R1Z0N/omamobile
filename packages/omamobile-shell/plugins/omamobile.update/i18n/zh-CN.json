@@ -65,5 +65,9 @@
   "starting": "正在启动",
   "title": "Omarchy 更新",
   "update": "更新",
-  "warning": "更新一旦开始就无法停止。请保持手机开机；结束时界面会重新启动。"
+  "warning": "更新一旦开始就无法停止。请保持手机开机；结束时界面会重新启动。",
+  "overview.notChecked": "无法检查更新",
+  "overview.installed": "已安装 Omarchy %1。",
+  "overview.unfinished": "上次更新未完成",
+  "overview.unfinishedBody": "没有需要更新的软件包了，但后续步骤可能没有运行。请再次更新以运行这些步骤。"
 }

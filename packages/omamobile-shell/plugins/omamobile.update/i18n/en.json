@@ -71,5 +71,9 @@
   "starting": "Starting",
   "title": "Omarchy update",
   "update": "Update",
-  "warning": "The update can't be stopped once it starts. Keep the phone on; the shell restarts at the end."
+  "warning": "The update can't be stopped once it starts. Keep the phone on; the shell restarts at the end.",
+  "overview.notChecked": "Couldn't check for updates",
+  "overview.installed": "Omarchy %1 is installed.",
+  "overview.unfinished": "The last update didn't finish",
+  "overview.unfinishedBody": "No packages are left to update, but the steps after them may not have run. Update again to run them."
 }

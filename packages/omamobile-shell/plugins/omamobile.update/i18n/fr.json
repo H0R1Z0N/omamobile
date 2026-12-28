@@ -71,5 +71,9 @@
   "starting": "Démarrage",
   "title": "Mise à jour d'Omarchy",
   "update": "Mettre à jour",
-  "warning": "La mise à jour ne peut pas être interrompue une fois lancée. Gardez le téléphone allumé ; l'interface redémarre à la fin."
+  "warning": "La mise à jour ne peut pas être interrompue une fois lancée. Gardez le téléphone allumé ; l'interface redémarre à la fin.",
+  "overview.notChecked": "Impossible de vérifier les mises à jour",
+  "overview.installed": "Omarchy %1 est installé.",
+  "overview.unfinished": "La dernière mise à jour ne s'est pas terminée",
+  "overview.unfinishedBody": "Il ne reste aucun paquet à mettre à jour, mais les étapes suivantes n'ont peut-être pas été exécutées. Relancez la mise à jour pour les exécuter."
 }

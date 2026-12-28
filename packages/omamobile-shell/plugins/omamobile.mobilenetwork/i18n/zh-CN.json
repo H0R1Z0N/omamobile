@@ -65,5 +65,6 @@
   "state.off": "关闭",
   "state.on": "开启",
   "state.starting": "正在启动",
-  "title": "移动网络"
+  "title": "移动网络",
+  "unreadable": "无法读取调制解调器的状态。"
 }

@@ -77,5 +77,9 @@
   "starting": "Se pornește",
   "title": "Actualizare Omarchy",
   "update": "Actualizează",
-  "warning": "Odată începută, actualizarea nu poate fi oprită. Ține telefonul pornit; interfața repornește la final."
+  "warning": "Odată începută, actualizarea nu poate fi oprită. Ține telefonul pornit; interfața repornește la final.",
+  "overview.notChecked": "Nu s-au putut căuta actualizări",
+  "overview.installed": "Omarchy %1 este instalat.",
+  "overview.unfinished": "Ultima actualizare nu s-a terminat",
+  "overview.unfinishedBody": "Nu mai sunt pachete de actualizat, dar este posibil ca pașii următori să nu fi fost executați. Actualizează din nou pentru a-i executa."
 }

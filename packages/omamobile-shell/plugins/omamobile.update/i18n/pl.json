@@ -83,5 +83,9 @@
   "starting": "Uruchamianie",
   "title": "Aktualizacja Omarchy",
   "update": "Aktualizuj",
-  "warning": "Po rozpoczęciu aktualizacji nie można jej zatrzymać. Nie wyłączaj telefonu; interfejs uruchomi się ponownie na końcu."
+  "warning": "Po rozpoczęciu aktualizacji nie można jej zatrzymać. Nie wyłączaj telefonu; interfejs uruchomi się ponownie na końcu.",
+  "overview.notChecked": "Nie udało się sprawdzić aktualizacji",
+  "overview.installed": "Omarchy %1 jest zainstalowane.",
+  "overview.unfinished": "Ostatnia aktualizacja nie została ukończona",
+  "overview.unfinishedBody": "Nie ma już pakietów do aktualizacji, ale kolejne kroki mogły nie zostać wykonane. Zaktualizuj ponownie, aby je wykonać."
 }

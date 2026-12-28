@@ -65,5 +65,9 @@
   "starting": "시작 중",
   "title": "Omarchy 업데이트",
   "update": "업데이트",
-  "warning": "업데이트는 시작되면 중지할 수 없습니다. 휴대전화를 켜 두세요. 마지막에 셸이 다시 시작됩니다."
+  "warning": "업데이트는 시작되면 중지할 수 없습니다. 휴대전화를 켜 두세요. 마지막에 셸이 다시 시작됩니다.",
+  "overview.notChecked": "업데이트를 확인할 수 없습니다",
+  "overview.installed": "Omarchy %1이(가) 설치되어 있습니다.",
+  "overview.unfinished": "마지막 업데이트가 완료되지 않았습니다",
+  "overview.unfinishedBody": "업데이트할 패키지는 없지만 이후 단계가 실행되지 않았을 수 있습니다. 다시 업데이트하면 실행됩니다."
 }

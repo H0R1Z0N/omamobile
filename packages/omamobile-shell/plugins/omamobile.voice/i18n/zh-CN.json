@@ -68,5 +68,6 @@
   "verb.copy": "复制",
   "verb.done": "完成",
   "verb.search": "搜索",
-  "verb.type": "输入"
+  "verb.type": "输入",
+  "model.next": "下一个"
 }

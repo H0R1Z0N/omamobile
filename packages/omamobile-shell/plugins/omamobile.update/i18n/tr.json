@@ -71,5 +71,9 @@
   "starting": "Başlatılıyor",
   "title": "Omarchy güncellemesi",
   "update": "Güncelle",
-  "warning": "Güncelleme başladıktan sonra durdurulamaz. Telefonu açık tutun; sonunda arayüz yeniden başlar."
+  "warning": "Güncelleme başladıktan sonra durdurulamaz. Telefonu açık tutun; sonunda arayüz yeniden başlar.",
+  "overview.notChecked": "Güncellemeler denetlenemedi",
+  "overview.installed": "Omarchy %1 yüklü.",
+  "overview.unfinished": "Son güncelleme tamamlanmadı",
+  "overview.unfinishedBody": "Güncellenecek paket kalmadı, ancak sonraki adımlar çalışmamış olabilir. Çalıştırmak için yeniden güncelleyin."
 }

@@ -69,5 +69,6 @@
   "verb.copy": "copy",
   "verb.done": "done",
   "verb.search": "search",
-  "verb.type": "type it"
+  "verb.type": "type it",
+  "model.next": "Next"
 }

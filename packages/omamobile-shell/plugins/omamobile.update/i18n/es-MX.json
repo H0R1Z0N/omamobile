@@ -77,5 +77,9 @@
   "starting": "Iniciando",
   "title": "Actualización de Omarchy",
   "update": "Actualizar",
-  "warning": "La actualización no se puede detener una vez iniciada. Mantén el teléfono encendido; la interfaz se reinicia al final."
+  "warning": "La actualización no se puede detener una vez iniciada. Mantén el teléfono encendido; la interfaz se reinicia al final.",
+  "overview.notChecked": "No se pudo buscar actualizaciones",
+  "overview.installed": "Omarchy %1 está instalado.",
+  "overview.unfinished": "La última actualización no terminó",
+  "overview.unfinishedBody": "No quedan paquetes por actualizar, pero es posible que los pasos posteriores no se hayan ejecutado. Actualiza de nuevo para ejecutarlos."
 }

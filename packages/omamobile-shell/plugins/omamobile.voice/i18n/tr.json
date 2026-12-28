@@ -69,5 +69,6 @@
   "verb.copy": "kopyala",
   "verb.done": "bitti",
   "verb.search": "ara",
-  "verb.type": "yaz"
+  "verb.type": "yaz",
+  "model.next": "Sıradaki"
 }

@@ -77,5 +77,9 @@
   "starting": "S'està iniciant",
   "title": "Actualització d'Omarchy",
   "update": "Actualitza",
-  "warning": "Un cop començada, l'actualització no es pot aturar. Mantén el telèfon encès; la interfície es reiniciarà al final."
+  "warning": "Un cop començada, l'actualització no es pot aturar. Mantén el telèfon encès; la interfície es reiniciarà al final.",
+  "overview.notChecked": "No s'han pogut cercar actualitzacions",
+  "overview.installed": "Omarchy %1 està instal·lat.",
+  "overview.unfinished": "L'última actualització no va acabar",
+  "overview.unfinishedBody": "No queden paquets per actualitzar, però potser els passos posteriors no s'han executat. Torna a actualitzar per executar-los."
 }

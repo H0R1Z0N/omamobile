@@ -70,5 +70,6 @@
   "verb.copy": "copiar",
   "verb.done": "concluir",
   "verb.search": "pesquisar",
-  "verb.type": "digitar"
+  "verb.type": "digitar",
+  "model.next": "Próximo"
 }

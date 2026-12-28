@@ -65,5 +65,9 @@
   "starting": "Memulai",
   "title": "Pembaruan Omarchy",
   "update": "Perbarui",
-  "warning": "Pembaruan tidak dapat dihentikan setelah dimulai. Biarkan ponsel menyala; antarmuka akan dimulai ulang di akhir."
+  "warning": "Pembaruan tidak dapat dihentikan setelah dimulai. Biarkan ponsel menyala; antarmuka akan dimulai ulang di akhir.",
+  "overview.notChecked": "Tidak dapat memeriksa pembaruan",
+  "overview.installed": "Omarchy %1 terpasang.",
+  "overview.unfinished": "Pembaruan terakhir tidak selesai",
+  "overview.unfinishedBody": "Tidak ada lagi paket yang perlu diperbarui, tetapi langkah setelahnya mungkin belum dijalankan. Perbarui lagi untuk menjalankannya."
 }

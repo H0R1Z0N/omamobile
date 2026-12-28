@@ -77,5 +77,9 @@
   "starting": "Avvio",
   "title": "Aggiornamento di Omarchy",
   "update": "Aggiorna",
-  "warning": "L'aggiornamento non può essere interrotto una volta avviato. Tieni acceso il telefono; l'interfaccia si riavvia alla fine."
+  "warning": "L'aggiornamento non può essere interrotto una volta avviato. Tieni acceso il telefono; l'interfaccia si riavvia alla fine.",
+  "overview.notChecked": "Impossibile cercare aggiornamenti",
+  "overview.installed": "Omarchy %1 è installato.",
+  "overview.unfinished": "L'ultimo aggiornamento non è terminato",
+  "overview.unfinishedBody": "Non ci sono altri pacchetti da aggiornare, ma i passaggi successivi potrebbero non essere stati eseguiti. Aggiorna di nuovo per eseguirli."
 }

@@ -71,5 +71,9 @@
   "starting": "Startet",
   "title": "Omarchy-Update",
   "update": "Aktualisieren",
-  "warning": "Das Update lässt sich nach dem Start nicht anhalten. Lass das Telefon an; die Oberfläche startet am Ende neu."
+  "warning": "Das Update lässt sich nach dem Start nicht anhalten. Lass das Telefon an; die Oberfläche startet am Ende neu.",
+  "overview.notChecked": "Suche nach Updates fehlgeschlagen",
+  "overview.installed": "Omarchy %1 ist installiert.",
+  "overview.unfinished": "Das letzte Update wurde nicht abgeschlossen",
+  "overview.unfinishedBody": "Es sind keine Pakete mehr zu aktualisieren, aber die Schritte danach wurden vielleicht nicht ausgeführt. Starte das Update noch einmal, um sie auszuführen."
 }

@@ -71,5 +71,9 @@
   "starting": "Startar",
   "title": "Omarchy-uppdatering",
   "update": "Uppdatera",
-  "warning": "Uppdateringen kan inte stoppas när den väl har startat. Håll telefonen på; gränssnittet startar om i slutet."
+  "warning": "Uppdateringen kan inte stoppas när den väl har startat. Håll telefonen på; gränssnittet startar om i slutet.",
+  "overview.notChecked": "Det gick inte att söka efter uppdateringar",
+  "overview.installed": "Omarchy %1 är installerat.",
+  "overview.unfinished": "Den senaste uppdateringen slutfördes inte",
+  "overview.unfinishedBody": "Det finns inga fler paket att uppdatera, men stegen efter dem kanske inte har körts. Uppdatera igen för att köra dem."
 }

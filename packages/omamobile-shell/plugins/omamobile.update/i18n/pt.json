@@ -77,5 +77,9 @@
   "starting": "A iniciar",
   "title": "Atualização do Omarchy",
   "update": "Atualizar",
-  "warning": "A atualização não pode ser interrompida depois de iniciada. Mantenha o telefone ligado; a interface reinicia no fim."
+  "warning": "A atualização não pode ser interrompida depois de iniciada. Mantenha o telefone ligado; a interface reinicia no fim.",
+  "overview.notChecked": "Não foi possível procurar atualizações",
+  "overview.installed": "O Omarchy %1 está instalado.",
+  "overview.unfinished": "A última atualização não terminou",
+  "overview.unfinishedBody": "Não há mais pacotes para atualizar, mas os passos seguintes podem não ter sido executados. Atualize novamente para os executar."
 }

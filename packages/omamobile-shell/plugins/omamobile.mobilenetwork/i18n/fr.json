@@ -65,5 +65,6 @@
   "state.off": "Désactivé",
   "state.on": "Activé",
   "state.starting": "Démarrage",
-  "title": "Réseau mobile"
+  "title": "Réseau mobile",
+  "unreadable": "Impossible de lire l'état du modem."
 }
