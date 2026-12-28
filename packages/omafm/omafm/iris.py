@@ -64,7 +64,7 @@ class Tuner:
     def clear_station(self):
         self.name = self.radiotext = ""
         self.rssi = self.sinr = None
-        self.stereo = self.valid = False
+        self.stereo = self.valid = self.rds_sync = False
 
     # -- packets
     def feed(self, packet):
@@ -83,6 +83,8 @@ class Tuner:
             return
         if code == EV_TUNE and len(body) >= 11:
             self.station(body)
+        elif code == EV_RDS_LOCK and body:
+            self.rds_sync = bool(body[0])
         elif code == EV_STEREO and body:
             self.stereo = bool(body[0])
         elif code == EV_SERVICE and body:
@@ -101,11 +103,11 @@ class Tuner:
         self.changed()
 
     def station(self, body):
-        _, freq, valid, rssi, stereo, _rds, _mute, sinr = struct.unpack_from("<BIBbBBBb", body)
+        _, freq, valid, rssi, stereo, rds, _mute, sinr = struct.unpack_from("<BIBbBBBb", body)
         if freq != self.freq:
             self.clear_station()
         self.freq, self.valid, self.rssi = freq, bool(valid), rssi
-        self.stereo, self.sinr = bool(stereo), sinr
+        self.stereo, self.rds_sync, self.sinr = bool(stereo), bool(rds), sinr
 
     def pump(self, wait=0.0):
         packet = self.io.recv(wait)
@@ -156,9 +158,13 @@ class Tuner:
     def tune(self, khz):
         khz = min(max(int(khz), self.low), self.high)
         self.stop_search()
-        self.command(TUNE, struct.pack("<I", khz))
+        # Before the command: the chip may report the station before it answers.
         self.clear_station()
         self.freq = khz
+        self.command(TUNE, struct.pack("<I", khz))
+        if self.freq != khz:  # a late report about the station before
+            self.clear_station()
+            self.freq = khz
 
     def seek(self, up=True):
         self.stop_search()

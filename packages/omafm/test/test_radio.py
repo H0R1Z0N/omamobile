@@ -16,6 +16,29 @@ class TunerTest(unittest.TestCase):
         while t.pump():
             pass
 
+    def test_a_report_before_the_answer_counts(self):
+        chip, t = self.tuner()
+        t.power_on()
+        push, held = chip.push, []
+
+        def late_answer(code, body):  # the chip's answer comes last
+            if code == iris.EV_STATUS:
+                held.append((code, body))
+            else:
+                push(code, body)
+        chip.push = late_answer
+        send = chip.send
+
+        def and_answer(packet):
+            send(packet)
+            while held:
+                push(*held.pop())
+        chip.send = and_answer
+        t.tune(98500)
+        self.assertEqual((t.stereo, t.valid, t.rds_sync, t.name), (True, True, True, "MONTREAL"))
+        t.event(iris.EV_TUNE, struct.pack("<BIBbBBBbB", 0, 88500, 1, -60, 1, 1, 0, 20, 0))
+        self.assertEqual((t.freq, t.name), (88500, ""))
+
     def test_packets_on_the_wire(self):
         chip, t = self.tuner()
         t.power_on()
