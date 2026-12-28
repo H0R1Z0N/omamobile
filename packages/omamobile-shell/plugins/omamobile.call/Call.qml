@@ -26,6 +26,11 @@ Item {
   property var shell: null
   property var manifest: null
 
+  // The strings (i18n/<code>.json), in the language Omarchy is set to; the
+  // card, the heads-up and the emergency note look theirs up here.
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  function tr(key, english) { return strings.t(key, english) }
+
   property var callState: CallModel.emptyState()
   property bool locked: false
   // The in-call card folded to the top strip, for this call.
@@ -40,11 +45,6 @@ Item {
   readonly property var ringingCall: CallModel.ringing(callState.calls)
   readonly property var currentCall: CallModel.current(callState.calls)
   readonly property var shownCall: ringingCall || currentCall
-
-  // The strings (i18n/<code>.json), in the language Omarchy is set to; the
-  // card, the heads-up and the emergency note look theirs up here.
-  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
-  function tr(key, english) { return strings.t(key, english) }
   readonly property bool anyCall: !!shownCall
   // The calls are new objects on every line of the watcher: compare the id.
   readonly property string ringingId: ringingCall ? ringingCall.id : ""
