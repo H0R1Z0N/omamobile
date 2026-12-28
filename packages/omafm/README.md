@@ -53,11 +53,14 @@ GPL-2.0-only.
 
 ## Checked on
 
-A Motorola Moto G6 Play (MSM8920) only. Stations were found, and heard
+A Motorola Moto G6 Play (MSM8920). Stations were found, and heard
 through wired headphones, on a test kernel started from RAM. On the kernel
 installed after that, only the capture path was checked, without an antenna.
 
-Known limits: the stereo flag and the station's name (RDS) showed in one scan
+On an Asus ZenFone 3 Laser (MSM8937) the tuner control works; reception with an
+antenna and sound are not tested yet.
+
+Known limits on the Moto: the stereo flag and the station's name (RDS) showed in one scan
 and not in the later checks. Stopping for a phone call was tested against a
 stand-in ModemManager, not with a real call. The `eu` and `japan` bands haven't
 been tried.
