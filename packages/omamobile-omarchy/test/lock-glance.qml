@@ -189,6 +189,7 @@ Item {
       writeFile(".local/state/omamobile/weather.json", "")
       writeFile(".config/omarchy/shell.json", "")
       writeFile(".local/state/omarchy/toggles/credential-password", "")
+      writeFile(".local/state/omarchy/toggles/credential-pattern", "")
       setSensor("")
       harness.width = 480
       harness.height = 1040
@@ -1168,6 +1169,109 @@ Item {
       harness.view.loadBackground = true
       settle()
       compare(sensorRetry().running, false)
+    }
+
+    // An unlock pattern (patch 0054): nine dots in the number pad's place,
+    // sent as their digits.
+    function toPattern() {
+      writeFile(".local/state/omarchy/toggles/credential-pattern", "1\n")
+      harness.view = createTemporaryObject(lockComponent, harness)
+      settle()
+      toPin()
+      return one("lockPatternPad")
+    }
+    function trace(pad, digits, keepDown) {
+      var p = pad.centre(digits.charAt(0))
+      mousePress(pad, p.x, p.y)
+      for (var i = 1; i < digits.length; i++) {
+        p = pad.centre(digits.charAt(i))
+        mouseMove(pad, p.x, p.y, -1, Qt.LeftButton)
+      }
+      if (!keepDown) mouseRelease(pad, p.x, p.y)
+    }
+    function test_no_pattern_unless_chosen() {
+      toPin()
+      compare(one("lockPatternPad").visible, false)
+      compare(one("lockKeypad").visible, true)
+    }
+    function test_pattern_in_the_number_pads_place() {
+      var pad = toPattern()
+      verify(pad.visible && !one("lockKeypad").visible)
+      verify(topOf("lockPatternPad") >= bottomOf("lockPinField"), "under the field")
+      verify(bottomOf("lockPatternPad") <= bottomOf("lockKeypad") + 1, "clear of the fingerprint sensor")
+      verify(pad.width <= harness.view.width)
+      compare(one("inputSwitch").text, "123")
+      compare(one("keypadFingerprintHint").text, "Touch the fingerprint sensor or draw your pattern")
+    }
+    function test_pattern_is_sent_as_its_digits() {
+      var pad = toPattern()
+      trace(pad, "14789")
+      compare(harness.submitted, ["14789"])
+      compare(harness.password, "", "nothing is left in the field")
+    }
+    function test_pattern_takes_in_the_dot_between() {
+      var pad = toPattern()
+      compare(pad.withDot("1", "3"), "123")
+      compare(pad.withDot("1", "9"), "159")
+      compare(pad.withDot("51", "9"), "519", "a dot already used is passed over")
+      compare(pad.withDot("1", "8"), "18", "no dot lies between")
+      compare(pad.withDot("12", "1"), "12", "each dot once")
+      trace(pad, "1379")
+      compare(harness.submitted, ["1235789"])
+    }
+    function test_pattern_passes_between_dots() {
+      var pad = toPattern()
+      trace(pad, "1834")
+      compare(harness.submitted[0].slice(0, 2), "18", "a slanted line takes no other dot")
+    }
+    function test_short_pattern_is_no_attempt() {
+      var pad = toPattern()
+      trace(pad, "123")
+      compare(harness.submitted, [])
+      compare(pad.dots, "")
+      compare(harness.view.patternPrompt, "Join at least 4 dots")
+      var p = pad.centre("1")
+      mouseClick(pad, p.x + pad.cell * 0.5, p.y + pad.cell * 0.5)
+      compare(harness.submitted, [], "a tap between dots does nothing")
+    }
+    function test_refused_pattern_shows_then_clears() {
+      var pad = toPattern()
+      trace(pad, "1478")
+      harness.view.authenticatingPassword = true
+      verify(!pad.enabled, "no drawing while it is checked")
+      compare(pad.dots, "1478")
+      harness.view.authenticatingPassword = false
+      harness.view.failureMessage = "Wrong"
+      compare(pad.failed, true)
+      tryCompare(pad, "dots", "", 2000)
+      trace(pad, "3698")
+      compare(harness.submitted, ["1478", "3698"], "and it can be drawn again")
+    }
+    function test_pattern_can_be_typed() {
+      var pad = toPattern()
+      harness.view.switchInput()
+      settle()
+      verify(!pad.visible && one("lockKeypad").visible)
+      keyClick(Qt.Key_1); keyClick(Qt.Key_4)
+      compare(harness.password, "14")
+      harness.view.switchInput()
+      settle()
+      verify(pad.visible)
+      compare(harness.password, "", "what was typed is dropped")
+    }
+    function test_dark_screen_forgets_a_half_drawn_pattern() {
+      var pad = toPattern()
+      trace(pad, "147", true)
+      compare(pad.dots, "147")
+      blank()
+      compare(pad.dots, "")
+      mouseRelease(harness.view, 1, 1)
+      compare(harness.submitted, [])
+    }
+    function test_password_wins_over_a_stale_pattern_toggle() {
+      writeFile(".local/state/omarchy/toggles/credential-password", "1\n")
+      toPattern()
+      compare(one("lockPatternPad").visible, false)
     }
   }
 }

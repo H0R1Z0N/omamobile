@@ -13,6 +13,7 @@ QtObject {
     property int title: 18
     property int iconLarge: 18
     property int display: 28
+    property int displayLarge: 32
   }
   property QtObject spacing: QtObject {
     property int xxs: 2

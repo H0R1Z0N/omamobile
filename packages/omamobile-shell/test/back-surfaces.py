@@ -28,6 +28,7 @@ EXPECT = {
     "omamobile.keyboard/Keyboard.qml": ["keyboard languages", "keyboard"],
     "omamobile.access/Access.qml": ["permission sheet"],
     "omamobile.fingerprint/Fingerprint.qml": ["fingerprint setup"],
+    "omamobile.pattern/Pattern.qml": ["pattern setup"],
     "omamobile.voice/Voice.qml": ["voice settings", "voice result"],
     "omamobile.home/Home.qml": ["home screen"],
     "omamobile.home/OwlCell.qml": ["widget screen"],
@@ -142,6 +143,7 @@ TestCase {
   Component { id: lang; SurfKeyboardLanguages {} }
   Component { id: perm; SurfPermissionSheet {} }
   Component { id: finger; SurfFingerprintSetup {} }
+  Component { id: pattern; SurfPatternSetup {} }
   Component { id: vset; SurfVoiceSettings {} }
   Component { id: vres; SurfVoiceResult {} }
   Component { id: home; SurfHomeScreen {} }
@@ -170,6 +172,7 @@ TestCase {
   function test_keyboard() { alone(make(kb), "keyboard", function(o) { o.fake.oskOpen = true }, "hideKeyboard") }
   function test_permissionSheet() { alone(make(perm), "permission sheet", function(o) { o.fake.opened = true }, "back") }
   function test_fingerprintSetup() { alone(make(finger), "fingerprint setup", function(o) { o.fake.screenOpen = true }, "back") }
+  function test_patternSetup() { alone(make(pattern), "pattern setup", function(o) { o.fake.opened = true }, "back") }
   function test_voiceSettings() { alone(make(vset), "voice settings", function(o) { o.fake.opened = true }, "dismissSettings") }
   function test_voiceResult() { alone(make(vres), "voice result", function(o) { o.fake.phase = "result" }, "reset") }
   function test_homeScreen() {

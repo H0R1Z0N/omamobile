@@ -1187,6 +1187,7 @@ Hot reload is not enough for every change. Relaunch the harness after:
 
 Omarchy's lock now takes a PIN on its number pad or a password on the
 on-screen keyboard, with an ABC/123 switch (`patches/omarchy/0003`, `0011`);
+A pattern (`omamobile.pattern`, patch 0054) is a PIN drawn on nine dots.
 `omamobile-set-pin` records the user's choice and sets Omarchy's
 `credential-password` toggle. The polkit prompt follows the same choice
 (`0010`, `0011`). The rest of this section is the history of why the lock

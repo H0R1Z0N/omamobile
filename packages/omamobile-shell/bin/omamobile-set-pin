@@ -4,21 +4,29 @@
 # Omarchy's lock screen, sudo and polkit all check it through PAM.
 #
 #   omamobile-set-pin           open a terminal to set or change it
-#   omamobile-set-pin --type    print this user's choice: pin or password
+#   omamobile-set-pin --type    print this user's choice: pin, password or
+#                               pattern
 #   omamobile-set-pin --change  change the PIN with no terminal UI: reads the
 #                               current, new and new-again PIN on stdin, one
 #                               per line, and hands them to passwd. For
 #                               callers that have their own page (Settings)
 #                               and for the tests. It doesn't record the
 #                               PIN-or-password choice or touch the toggles.
+#   omamobile-set-pin --change-pattern  the same for an unlock pattern, as
+#                               its digits; this one records the choice.
+#                               For the page that draws it (omamobile.pattern)
 # (A phone without one is pointed here by omamobile-onboarding at login.)
 #
 # The choice decides how the phone asks for it, like Android: a PIN gets the
 # lock screen's number pad and the on-screen keyboard's digits, a password the
 # full keyboard; every prompt has an ABC/123 switch for the other. It is kept
-# in ~/.config/omamobile/credential (pin or password; never the secret) and
-# mirrored to Omarchy's credential-password toggle, which the lock screen
-# and the polkit prompt read (patches/omarchy/0011).
+# in ~/.config/omamobile/credential (pin, password or pattern; never the
+# secret) and mirrored to Omarchy's credential-password toggle, which the lock
+# screen and the polkit prompt read (patches/omarchy/0011).
+#
+# A pattern is a PIN drawn on the lock screen's nine dots, 1 to 9 as on a
+# number pad: 4 to 9 digits, each once. The credential-pattern toggle shows
+# the dots (patches/omarchy/0054); every other prompt takes its digits.
 #
 # Once one exists, the phone locks right after it starts (lock-on-start).
 #
@@ -37,10 +45,10 @@ record=~/.config/omamobile/credential
 current_type() {
   local type
   type=$(cat "$record" 2>/dev/null)
-  [[ $type == password ]] && echo password || echo pin
+  case $type in password|pattern) echo "$type" ;; *) echo pin ;; esac
 }
 
-# Record TYPE (pin or password) and set Omarchy's toggles to match.
+# Record TYPE (pin, password or pattern) and set Omarchy's toggles to match.
 record_type() {
   mkdir -p "$(dirname "$record")" "$toggles"
   printf '%s\n' "$1" >"$record.new" && mv "$record.new" "$record"
@@ -50,6 +58,11 @@ record_type() {
     touch "$toggles/credential-password"
   else
     rm -f "$toggles/credential-password"
+  fi
+  if [[ $1 == pattern ]]; then
+    touch "$toggles/credential-pattern"
+  else
+    rm -f "$toggles/credential-pattern"
   fi
 }
 
@@ -141,9 +154,24 @@ sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
 '
 }
 
+# 4 to 9 of the dots 1 to 9, none twice.
+valid_pattern() { [[ $1 =~ ^[1-9]{4,9}$ && ! $1 =~ (.).*\1 ]]; }
+
+# Draw a pattern on the phone's own page, and wait for the page to close.
+pattern_page() { [[ $(omarchy-shell shell call omamobile.pattern state '' 2>/dev/null) == *"$1"* ]]; }
+draw_pattern() {
+  local _
+  pattern_page closed || pattern_page open || return 1
+  omarchy-shell shell summon omamobile.pattern '{}' >/dev/null 2>&1 || return 1
+  for _ in {1..20}; do pattern_page open && break; sleep 0.25; done
+  pattern_page open || return 1
+  while pattern_page open; do sleep 1; done
+}
+
 # Ask for the PIN in the terminal, then change it.
 ask_pin() {
   local old new again
+  [[ $(current_type) == pattern ]] && echo "Your current PIN is your pattern's numbers: 1 2 3 on top, 7 8 9 below."
   IFS= read -rsp "Current PIN or password (Enter if none): " old; echo
   IFS= read -rsp "New PIN: " new; echo
   IFS= read -rsp "New PIN again: " again; echo
@@ -156,10 +184,16 @@ case "${1:-}" in
     echo
     pin="PIN (numbers only)"
     password="Password (letters, numbers, symbols)"
-    if [[ $(current_type) == password ]]; then
-      choice=$(gum choose --header "Unlock with" "$password" "$pin") || exit 1
-    else
-      choice=$(gum choose --header "Unlock with" "$pin" "$password") || exit 1
+    pattern="Pattern (drawn on nine dots)"
+    case $(current_type) in
+      password) choice=$(gum choose --header "Unlock with" "$password" "$pin" "$pattern") || exit 1 ;;
+      pattern) choice=$(gum choose --header "Unlock with" "$pattern" "$pin" "$password") || exit 1 ;;
+      *) choice=$(gum choose --header "Unlock with" "$pin" "$password" "$pattern") || exit 1 ;;
+    esac
+    if [[ $choice == "$pattern" ]]; then
+      echo "Draw it on the page that opens."
+      draw_pattern || { echo "The page didn't open. Restart the phone and try again." >&2; exit 1; }
+      exit 0
     fi
     if [[ $choice == "$pin" ]]; then
       type=pin
@@ -198,6 +232,13 @@ case "${1:-}" in
     IFS= read -rs old; IFS= read -rs new; IFS= read -rs again
     change_pin "$old" "$new" "$again"
     ;;
+  --change-pattern)
+    IFS= read -rs old; IFS= read -rs new; IFS= read -rs again
+    valid_pattern "$new" || { echo "A pattern joins 4 to 9 dots, each once." >&2; exit 1; }
+    change_pin "$old" "$new" "$again" || exit $?
+    record_type pattern
+    touch "$toggles/lock-on-start"
+    ;;
   --type)
     current_type
     ;;
@@ -205,7 +246,7 @@ case "${1:-}" in
     exec omarchy-launch-floating-terminal-with-presentation "omamobile-set-pin --inner"
     ;;
   *)
-    echo "Usage: omamobile-set-pin [--type | --change]" >&2
+    echo "Usage: omamobile-set-pin [--type | --change | --change-pattern]" >&2
     exit 1
     ;;
 esac

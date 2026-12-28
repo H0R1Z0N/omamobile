@@ -778,9 +778,44 @@ printf '0000\n%s\n%s\n' "$max" "$max" | timeout 10 bash "$fake/set-pin" --change
 rm -f "$fake/got"
 printf '0000\n%s\n%s\n' "$over" "$over" | timeout 10 bash "$fake/set-pin" --change 2>/dev/null && fail "513 digits are refused"
 [[ ! -e $fake/got ]] || fail "a too-long PIN never reaches passwd"
+# an unlock pattern: 4 to 9 of the dots 1 to 9, each once, and recorded only
+# once passwd took it; a PIN after it turns the dots off again
+toggles=$fake/ph/.local/state/omarchy/toggles
+pattern() { printf '0000\n%s\n%s\n' "$1" "${2:-$1}" | HOME=$fake/ph timeout 10 bash "$fake/set-pin" --change-pattern 2>/dev/null; }
+rm -f "$fake/got"
+for bad in 123 1230 12341 1123 1234567891 12a4 ""; do pattern "$bad" && fail "set-pin refuses pattern '$bad'"; done
+pattern 14789 1478 && fail "set-pin refuses patterns that differ"
+[[ ! -e $fake/got && ! -e $toggles/credential-pattern ]] || fail "a refused pattern changes nothing"
+pattern 14789 || fail "a pattern is set"
+[[ $(cat "$fake/got") == "0000 14789 14789" ]] || fail "passwd gets the pattern's digits"
+[[ $(HOME=$fake/ph bash bin/omamobile-set-pin --type) == pattern && -e $toggles/credential-pattern && ! -e $toggles/credential-password && -e $toggles/lock-on-start ]] \
+  || fail "a pattern is recorded, and the lock shows the dots"
+sed -i 's/"PIN (numbers only)" ;; confirm/"$PICK" ;; confirm/' "$fake/bin/gum"
+printf '14789\n4321\n4321\n' | PICK="PIN (numbers only)" HOME=$fake/ph PATH="$fake/bin:$PATH" timeout 15 bash "$fake/set-pin" --inner >/dev/null || fail "from a pattern to a PIN"
+[[ $(HOME=$fake/ph bash bin/omamobile-set-pin --type) == pin && ! -e $toggles/credential-pattern ]] || fail "a PIN turns the dots off"
+# the menu opens the page that draws it, and waits until it closes
+cat >"$fake/bin/omarchy-shell" <<'STUB'
+#!/bin/bash
+f=${0%/*}/../page
+case $2 in
+  summon) [[ $3 == omamobile.pattern ]] && echo 2 >"$f" ;;
+  call) n=$(cat "$f" 2>/dev/null || echo 0); if (( n > 0 )); then echo $((n - 1)) >"$f"; echo open; else echo closed; fi ;;
+esac
+STUB
+chmod +x "$fake/bin/omarchy-shell"
+PICK="Pattern (drawn on nine dots)" HOME=$fake/ph PATH="$fake/bin:$PATH" timeout 15 bash "$fake/set-pin" --inner >/dev/null || fail "Pattern opens its page"
+[[ $(cat "$fake/page") == 0 ]] || fail "set-pin waits until the pattern page closes"
 rm -rf "$fake"
+# the page: the same dots as the lock's, enabled for everyone
+python3 -c 'import json; assert {"id": "omamobile.pattern"} in json.load(open("profile/shell.json"))["plugins"]' || fail "the profile enables the pattern page"
+if [[ -f ../omamobile-omarchy/patches/0054-lock-an-unlock-pattern.patch ]]; then
+  diff <(sed -n '/^+++ .*PatternPad.qml$/,$p' ../omamobile-omarchy/patches/0054-lock-an-unlock-pattern.patch | sed -n 's/^+//p' | sed 1d) \
+       <(sed '1,/^\/\/ compares the two\.$/d' plugins/omamobile.pattern/PatternPad.qml) >/dev/null || fail "the pattern page and the lock have the same dots"
+fi
+rc=0; python3 -B test/pattern-page.py >/dev/null || rc=$?
+(( rc == 0 || rc == 77 )) || fail "pattern page"
 grep -c 'namespace = "^osk\$" }, above_lock = 2' hypr/phone.lua >/dev/null || fail "the on-screen keyboard works above the lock"
-pass "PIN or password"
+pass "PIN, password or pattern"
 
 # Home screens: enabled for new and existing users, and the widget files the
 # registry names exist (OWL built-ins run through OwlCell.qml).

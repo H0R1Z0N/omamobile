@@ -1,0 +1,339 @@
+# Lock: an unlock pattern on touch-only devices, for an owner who chose one
+# (the credential-pattern toggle, set by omamobile-set-pin). Nine dots take
+# the number pad's place. A pattern is a PIN: the dots are the digits 1 to 9
+# as on the pad, so the same PAM check, its limits on wrong tries, sudo and
+# polkit stay as they are, and nothing new is stored. The switch in the field
+# (123, or the dots) swaps the dots and the number pad, where the pattern can
+# be typed as its digits. Without the toggle the lock is as before.
+#
+# Against Omarchy 4.5.0-3, after 0003, 0011, 0023 and 0039.
+
+diff --git i/shell/plugins/lock/LockView.qml w/shell/plugins/lock/LockView.qml
+index 87af89b..4dd5048 100644
+--- i/shell/plugins/lock/LockView.qml
++++ w/shell/plugins/lock/LockView.qml
+@@ -52,6 +52,15 @@ Item {
+   readonly property bool pinVisible: glance.progress < 1
+   property bool switchedInput: false
+   readonly property bool padShown: keypad && (passwordFirst === switchedInput)
++  // A drawn pattern (the credential-pattern toggle): nine dots in the number
++  // pad's place. A pattern is a PIN, its dots the digits, so the switch in
++  // the field brings the number pad for typing the same thing.
++  property bool patternFirst: false
++  property bool patternTyped: false
++  readonly property bool patternChosen: keypad && patternFirst && !passwordFirst
++  readonly property bool patternShown: patternChosen && padShown && !patternTyped
++  property bool patternShort: false
++  onBlankSerialChanged: patternTyped = false
+   readonly property real inputSwitchReserve: keypad ? Math.round(inputSwitch.implicitWidth + 12) : 0
+   readonly property real fieldSideReserve: Math.max(fingerprintReserve, inputSwitchReserve)
+   // A phone asks for the layout below with OMAMOBILE_LOCK_AROUND_SENSOR=1
+@@ -97,6 +106,7 @@ Item {
+   // Whichever line sits above the field with the number pad, for its room.
+   readonly property Item keypadLineAbove: keypadHint.visible || !unavailableNotice.visible ? keypadHint : unavailableNotice
+ 
++  readonly property string patternPrompt: patternShort ? "Join at least 4 dots" : "Draw your pattern"
+   readonly property string placeholderText: padShown ? "Enter PIN" : Commons.I18n.t("lock.enterPassword")
+   // No wider than the screen allows: 381 px ran off a 360 px wide phone.
+   readonly property int fieldWidth: layoutAroundSensor && width > 0
+@@ -142,7 +152,13 @@ Item {
+   }
+ 
+   function switchInput() {
+-    switchedInput = !switchedInput
++    if (patternChosen && padShown) {
++      patternTyped = !patternTyped
++      patternShort = false
++      passwordTextEdited("")
++    } else {
++      switchedInput = !switchedInput
++    }
+     wakeRequested()
+     Qt.callLater(forcePasswordFocus)
+   }
+@@ -150,6 +166,10 @@ Item {
+   onAuthenticatingPasswordChanged: {
+     if (!authenticatingPassword && keypad && !padShown) Qt.callLater(forcePasswordFocus)
+     if (!authenticatingPassword && padShown) foldTimer.restart()
++    if (!authenticatingPassword && patternPad.dots !== "") {
++      patternPad.failed = true
++      patternClear.restart()
++    }
+   }
+ 
+   // A number-pad lock wants no on-screen keyboard, but one can show over the
+@@ -204,6 +224,22 @@ Item {
+     onFileChanged: reload()
+   }
+ 
++  FileView {
++    path: Quickshell.env("HOME") + "/.local/state/omarchy/toggles/credential-pattern"
++    watchChanges: true
++    printErrors: false
++    onLoaded: root.patternFirst = true
++    onLoadFailed: root.patternFirst = false
++    onFileChanged: reload()
++  }
++
++  // A refused pattern stays a moment in the error colour.
++  Timer {
++    id: patternClear
++    interval: 900
++    onTriggered: if (!patternPad.drawing) patternPad.clear()
++  }
++
+   function clearPassword() {
+     passwordTextEdited("")
+   }
+@@ -318,7 +354,7 @@ Item {
+     Keypad {
+       id: numberPad
+       objectName: "lockKeypad"
+-      visible: root.padShown && root.pinVisible
++      visible: root.padShown && root.pinVisible && !root.patternShown
+       opacity: root.pinOpacity
+       enabled: root.inputEnabled && !root.authenticatingPassword
+       anchors.horizontalCenter: parent.horizontalCenter
+@@ -343,6 +379,30 @@ Item {
+       }
+     }
+ 
++    PatternPad {
++      id: patternPad
++      objectName: "lockPatternPad"
++      visible: root.patternShown && root.pinVisible
++      opacity: root.pinOpacity * (enabled ? 1 : 0.5)
++      enabled: numberPad.enabled
++      // The number pad's place and height, so nothing else moves.
++      anchors.centerIn: numberPad
++      width: Math.min(numberPad.height, parent.width * 0.86)
++      height: width
++      onStarted: {
++        patternClear.stop()
++        root.patternShort = false
++        root.wakeRequested()
++        if (root.failureMessage.length > 0) root.clearFailureRequested()
++      }
++      onDotsChanged: if (drawing) root.wakeRequested()
++      onTooShort: root.patternShort = true
++      onFinished: function(digits) {
++        root.passwordTextEdited("")
++        root.submitPassword(digits)
++      }
++    }
++
+     BorderSurface {
+       id: inputField
+       objectName: "lockPinField"
+@@ -425,7 +485,7 @@ Item {
+       Text {
+         textFormat: Text.PlainText
+         anchors.fill: passwordInput
+-        text: root.authenticatingPassword ? Commons.I18n.t("lock.checking") : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText)
++        text: root.authenticatingPassword ? Commons.I18n.t("lock.checking") : (root.failureMessage.length > 0 ? root.failureMessage : root.patternShown ? root.patternPrompt : root.placeholderText)
+         visible: passwordInput.text.length === 0
+         color: root.authenticatingPassword ? Commons.Color.lock.text : (root.failureMessage.length > 0 ? Commons.Color.lock.textError : Commons.Color.lock.placeholder)
+         font.family: Style.font.family
+@@ -447,7 +507,7 @@ Item {
+         anchors.leftMargin: inputField.borderLeft + 18
+         anchors.verticalCenter: parent.verticalCenter
+         visible: root.keypad
+-        text: root.padShown ? "ABC" : "123"
++        text: root.patternShown ? "123" : root.patternChosen && root.padShown ? "󰀻" : root.padShown ? "ABC" : "123"
+         color: Commons.Color.lock.text
+         font.family: Style.font.family
+         font.pixelSize: Math.round(root.fieldFontSize * 0.8)
+@@ -523,7 +583,8 @@ Item {
+       width: parent.width - Style.space(32)
+       visible: root.keypadClearsSensor && !root.fingerprintUnavailable && root.pinVisible
+       opacity: root.pinOpacity
+-      text: root.padShown ? "Touch the fingerprint sensor or enter your PIN"
++      text: root.patternShown ? "Touch the fingerprint sensor or draw your pattern"
++        : root.padShown ? "Touch the fingerprint sensor or enter your PIN"
+         : "Touch the fingerprint sensor or enter your password"
+       color: Commons.Color.lock.text
+       font.family: Style.font.family
+diff --git i/shell/plugins/lock/PatternPad.qml w/shell/plugins/lock/PatternPad.qml
+new file mode 100644
+index 0000000..21fe390
+--- /dev/null
++++ w/shell/plugins/lock/PatternPad.qml
+@@ -0,0 +1,178 @@
++import QtQuick
++import qs.Commons
++import qs.Commons as Commons
++
++// Nine dots to draw an unlock pattern on. A pattern is a PIN: the dots are
++// the digits 1 to 9 as on a number pad, 1 at the top left, and finished()
++// carries them in the order drawn. Each dot counts once, and a line over a
++// dot not used yet takes it in, as on Android.
++Item {
++  id: root
++
++  property color ink: Commons.Color.lock.text
++  property color wrong: Commons.Color.lock.textError
++  // The last drawing was refused: it shows in the error colour.
++  property bool failed: false
++  // The digits beside the dots, for the page that sets a pattern.
++  property bool numbered: false
++  // At least this many dots; fewer is tooShort().
++  property int least: 4
++
++  property string dots: ""
++  property bool drawing: false
++  property real tipX: 0
++  property real tipY: 0
++
++  readonly property real cell: Math.min(width, height) / 3
++  readonly property color line: failed ? wrong : ink
++
++  signal started()
++  signal finished(string digits)
++  signal tooShort()
++
++  function clear() { drawing = false; dots = ""; failed = false }
++  function centre(digit) {
++    var i = Number(digit) - 1
++    return Qt.point((i % 3 + 0.5) * cell, (Math.floor(i / 3) + 0.5) * cell)
++  }
++  // The dot at a point, "" between dots: only well inside its cell, so a
++  // slanted line can pass between two others.
++  function dotAt(x, y) {
++    var col = Math.floor(x / cell), row = Math.floor(y / cell)
++    if (col < 0 || col > 2 || row < 0 || row > 2) return ""
++    var dx = x - (col + 0.5) * cell, dy = y - (row + 0.5) * cell
++    return dx * dx + dy * dy <= cell * cell * 0.09 ? String(row * 3 + col + 1) : ""
++  }
++  function withDot(drawn, digit) {
++    if (digit === "" || drawn.indexOf(digit) >= 0) return drawn
++    if (drawn !== "") {
++      var a = Number(drawn.slice(-1)) - 1, b = Number(digit) - 1
++      var cols = a % 3 + b % 3, rows = Math.floor(a / 3) + Math.floor(b / 3)
++      if (cols % 2 === 0 && rows % 2 === 0) {
++        var middle = String(rows / 2 * 3 + cols / 2 + 1)
++        if (drawn.indexOf(middle) < 0) drawn += middle
++      }
++    }
++    return drawn + digit
++  }
++  // A fast finger skips far between two events: look along the way.
++  function follow(x, y) {
++    var dx = x - tipX, dy = y - tipY
++    var steps = Math.max(1, Math.ceil(Math.sqrt(dx * dx + dy * dy) / (cell * 0.1)))
++    var drawn = dots
++    for (var i = 1; i <= steps; i++) drawn = withDot(drawn, dotAt(tipX + dx * i / steps, tipY + dy * i / steps))
++    tipX = x
++    tipY = y
++    dots = drawn
++  }
++
++  opacity: enabled ? 1 : 0.5
++  // Never left on a screen that went dark or behind the glance.
++  onVisibleChanged: if (!visible) clear()
++
++  component Line: Rectangle {
++    property point from
++    property point to
++    readonly property real dx: to.x - from.x
++    readonly property real dy: to.y - from.y
++    width: Math.sqrt(dx * dx + dy * dy)
++    height: Math.max(3, root.cell * 0.05)
++    radius: height / 2
++    x: (from.x + to.x - width) / 2
++    y: (from.y + to.y - height) / 2
++    rotation: Math.atan2(dy, dx) * 180 / Math.PI
++    color: root.line
++    opacity: 0.6
++    antialiasing: true
++  }
++
++  Repeater {
++    model: Math.max(0, root.dots.length - 1)
++    delegate: Line {
++      required property int index
++      from: root.centre(root.dots.charAt(index) || "1")
++      to: root.centre(root.dots.charAt(index + 1) || "1")
++    }
++  }
++
++  Line {
++    visible: root.drawing && root.dots.length > 0
++    from: root.centre(root.dots.slice(-1) || "1")
++    to: Qt.point(root.tipX, root.tipY)
++  }
++
++  Repeater {
++    model: 9
++    delegate: Item {
++      id: dot
++      required property int index
++      readonly property string digit: String(index + 1)
++      readonly property bool used: root.dots.indexOf(digit) >= 0
++      x: index % 3 * root.cell
++      y: Math.floor(index / 3) * root.cell
++      width: root.cell
++      height: root.cell
++
++      Rectangle {
++        anchors.centerIn: parent
++        width: Math.round(root.cell * 0.5)
++        height: width
++        radius: width / 2
++        visible: dot.used
++        color: "transparent"
++        border.width: 2
++        border.color: root.line
++      }
++
++      Rectangle {
++        anchors.centerIn: parent
++        width: Math.round(root.cell * (dot.used ? 0.24 : 0.18))
++        height: width
++        radius: width / 2
++        color: dot.used ? root.line : root.ink
++      }
++
++      Text {
++        visible: root.numbered
++        anchors.right: parent.right
++        anchors.top: parent.top
++        anchors.margins: root.cell * 0.1
++        textFormat: Text.PlainText
++        text: dot.digit
++        color: root.ink
++        opacity: 0.6
++        font.family: Style.font.family
++        font.pixelSize: Math.round(root.cell * 0.16)
++      }
++    }
++  }
++
++  MouseArea {
++    objectName: "patternTouch"
++    anchors.fill: parent
++    enabled: root.enabled
++    preventStealing: true
++    onPressed: function(mouse) {
++      root.clear()
++      root.started()
++      root.tipX = mouse.x
++      root.tipY = mouse.y
++      root.drawing = true
++      root.dots = root.withDot("", root.dotAt(mouse.x, mouse.y))
++    }
++    onPositionChanged: function(mouse) { if (root.drawing) root.follow(mouse.x, mouse.y) }
++    onReleased: function(mouse) {
++      if (!root.drawing) return
++      root.follow(mouse.x, mouse.y)
++      root.drawing = false
++      var drawn = root.dots
++      if (drawn.length >= root.least) root.finished(drawn)
++      else {
++        root.dots = ""
++        // A touch that met no dot is no attempt.
++        if (drawn.length > 0) root.tooShort()
++      }
++    }
++    onCanceled: root.clear()
++  }
++}

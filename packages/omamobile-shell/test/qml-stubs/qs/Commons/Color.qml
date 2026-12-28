@@ -14,6 +14,10 @@ QtObject {
     property color selectedBackground: Qt.rgba(0.75, 0.79, 0.96, 0.08)
     property color selectedText: "#7aa2f7"
   }
+  property QtObject lock: QtObject {
+    property color text: "#c0caf5"
+    property color textError: "#f7768e"
+  }
   property QtObject popups: QtObject {
     property color background: "#16161e"
     property color text: "#c0caf5"

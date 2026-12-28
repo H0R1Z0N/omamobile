@@ -83,6 +83,10 @@ PY
 if omarchy-done ensure omamobile-fingerprint-plugin; then
   add_plugin omamobile.fingerprint
 fi
+# The page that sets an unlock pattern (omamobile.pattern, omamobile-set-pin).
+if omarchy-done ensure omamobile-pattern-plugin; then
+  add_plugin omamobile.pattern
+fi
 if omarchy-done ensure omamobile-keyboard-plugin; then
   add_plugin omamobile.keyboard
 fi

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "omamobile.pattern",
+  "name": "Unlock pattern",
+  "version": "0.1.0",
+  "author": "Omamobile",
+  "license": "MIT",
+  "description": "Sets an unlock pattern: the current PIN, password or pattern, then the new pattern drawn twice.",
+  "kinds": ["panel"],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "Pattern.qml"
+  }
+}
