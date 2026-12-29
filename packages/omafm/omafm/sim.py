@@ -5,6 +5,21 @@ import struct
 from . import iris
 
 STATIONS = {88500: "CBC 1", 92500: "THE BEAT", 95900: "VIRGIN", 98500: "MONTREAL", 105700: "RYTHME"}
+# One station that marks its song, with accents; made-up song and singer.
+SONG = (105700, b"L'\x82t\x82 \x81 la mer - Zo\x82 Exemple", (1, 0, 14), (4, 17, 11))
+TAG_GROUP = 22  # 11A
+PI = 0xC123
+
+
+def group(pi, b, c, d):
+    """A raw groups event with one group."""
+    return b"\1" + struct.pack("<4H", pi, b, c, d)
+
+
+def tag_group(first, second, toggle=0, running=1, pi=PI, carrier=TAG_GROUP):
+    (t1, s1, n1), (t2, s2, n2) = first, second
+    return group(pi, carrier << 11 | toggle << 4 | running << 3 | t1 >> 3,
+                 (t1 & 7) << 13 | s1 << 7 | (n1 - 1) << 1 | t2 >> 5, (t2 & 31) << 11 | s2 << 5 | (n2 - 1))
 
 
 class Channel:
@@ -13,7 +28,7 @@ class Channel:
         self.silent, self.refuse = set(silent), set(refuse)
         self.r, self.w = os.pipe()
         self.queue, self.sent = [], []
-        self.on, self.freq, self.closed = False, 87500, False
+        self.on, self.freq, self.closed, self.mask = False, 87500, False, 0
 
     def fileno(self):
         return self.r
@@ -34,8 +49,20 @@ class Channel:
         self.push(iris.EV_TUNE, self.info())
         if self.freq in self.stations:
             name = self.stations[self.freq].encode().ljust(8)[:8]
-            self.push(iris.EV_PS, bytes(7) + b"\1" + name)
-            self.push(iris.EV_TEXT, bytes(5) + b"Now playing: test tone\r".ljust(64, b"\0"))
+            head = struct.pack(">HB", PI, 9)
+            self.push(iris.EV_PS, head + bytes(4) + b"\1" + name)
+            text = SONG[1] if self.freq == SONG[0] else b"Now playing: test tone"
+            self.push(iris.EV_TEXT, head + bytes(2) + (text + b"\r").ljust(64, b"\0"))
+            self.groups()
+
+    def groups(self):
+        """The raw groups asked for, as they would come round."""
+        if self.freq == SONG[0]:
+            if self.mask & 1 << 6:
+                self.push(iris.EV_GROUPS, group(PI, 6 << 11 | TAG_GROUP, 0, 0x4BD7))
+            if self.mask & 1 << TAG_GROUP:
+                for _ in range(2):
+                    self.push(iris.EV_GROUPS, tag_group(*SONG[2:]))
 
     def send(self, packet):
         opcode, size = struct.unpack_from("<HB", packet)
@@ -68,6 +95,9 @@ class Channel:
             self.push(iris.EV_COMPLETE, struct.pack("<BH", 1, opcode) + self.info())
         else:
             self.complete(opcode)
+            if opcode == iris.RDS_GROUPS:
+                self.mask = struct.unpack_from("<I", body)[0]
+                self.groups()
 
     def recv(self, wait):
         if not self.queue:

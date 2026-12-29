@@ -13,7 +13,8 @@ sudo systemctl enable --now omafmd.socket     # on the phone, once
 
 | Piece | Use |
 | --- | --- |
-| `omafm/iris.py` | The receiver's protocol: tune, seek, signal, RDS |
+| `omafm/iris.py` | The receiver's protocol: tune, seek, signal, events |
+| `omafm/rds.py` | What a station sends: name, kind, text, the song's title and artist |
 | `omafm/rpmsg.py` | Its SMD channel, `APPS_FM`, through `/dev/rpmsg_ctrl*` |
 | `omafm/daemon.py` | `omafmd`, the root service that owns the receiver |
 | `omafm/audio.py` | Moves the sound from the audio DSP to PipeWire, as the user |
@@ -50,6 +51,22 @@ GPL-2.0-only.
 - While it plays, the app holds a sleep lock.
 - The band is North America's (87.5 to 108 MHz in 200 kHz steps). For another
   one, override `ExecStart=` with `omafmd --region eu` or `--region japan`.
+
+## What stations send
+
+RDS gives the station's name, its kind ("Rock") and a text of up to 64
+characters, accents included. RadioText Plus marks the song's title and artist
+in that text; the chip passes on the raw groups that carry it, and `rds.py`
+reads them. A station without it shows its text as it is.
+
+Anyone with a transmitter can send these, so they are untrusted: lengths are
+checked, only the characters of the standard's table come out, a song's marks
+count only when they come twice the same, and no text can widen the window. The
+only thing kept on disk is a favourite's name, and only once it has stayed the
+same for 20 seconds. A damaged file of favourites is ignored, not fatal.
+
+FM has no pictures: album art on a car radio comes over HD Radio or DAB, which
+this chip can't receive.
 
 ## Checked on
 

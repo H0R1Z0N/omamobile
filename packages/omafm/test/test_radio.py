@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
-import json, socket, struct, sys, tempfile, threading, time, unittest
+import json, random, socket, struct, sys, tempfile, threading, time, unittest, unittest.mock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from omafm import iris, rpmsg, sim
+from omafm import iris, rds, rpmsg, sim
 from omafm.daemon import Daemon
 
 
@@ -79,6 +79,28 @@ class TunerTest(unittest.TestCase):
         self.assertRaisesRegex(iris.TunerError, "refused", t.power_on)
         self.assertFalse(chip.on)
 
+    def test_the_song_from_the_chip(self):
+        chip, t = self.tuner()
+        t.power_on(); t.tune(105700); self.drain(t)
+        self.assertEqual(t.info.carrier, sim.TAG_GROUP)
+        t.follow_tags(); self.drain(t)
+        self.assertEqual((t.info.title, t.info.artist), ("L'été à la mer", "Zoé Exemple"))
+        sent = [b for o, b in chip.sent if o == iris.RDS_GROUPS]
+        self.assertEqual(sent, [struct.pack("<IIB", 1 << 6, 1, 0), struct.pack("<IIB", 1 << 6 | 1 << 22, 1, 0)])
+        t.follow_tags()                              # once is enough
+        self.assertEqual(len([1 for o, _ in chip.sent if o == iris.RDS_GROUPS]), 2)
+        t.tune(98500)
+        self.assertEqual((t.info.title, t.info.artist), ("", ""))
+
+    def test_a_chip_without_raw_groups_still_plays(self):
+        for kw in ({"refuse": [iris.RDS_GROUPS]}, {"silent": [iris.RDS_GROUPS]}):
+            chip, t = self.tuner(**kw)
+            with unittest.mock.patch("builtins.print"):
+                t.power_on()
+            t.tune(105700); self.drain(t); t.follow_tags()
+            self.assertEqual((t.on, t.name, t.info.title), (True, "RYTHME", ""))
+            self.assertEqual(len([1 for o, _ in chip.sent if o == iris.RDS_GROUPS]), 1)
+
     def test_broken_packets(self):
         _, t = self.tuner()
         for raw in (b"", b"\1", b"\1\xff\0", b"\x0f\1\0", b"\x09\3abc", b"\x0a\1x", b"\x55\0", b"\1\3abc",
@@ -86,6 +108,104 @@ class TunerTest(unittest.TestCase):
             t.feed(raw)
         t.feed(bytes((10, 69)) + bytes(5) + (b"\x1b[31m<b>\xff\r").ljust(64, b"\0"))
         self.assertEqual(t.radiotext, "[31m<b>")
+
+
+class StationTest(unittest.TestCase):
+    """What stations send, by hand. PI 0x1234 unless said."""
+    TEXT = b"Song One - Singer Two"
+
+    def setUp(self):
+        self.s = rds.Station()
+
+    def rt(self, text, pi=b"\x12\x34"):
+        return self.s.radiotext(pi + bytes(3) + (text + b"\r").ljust(64, b"\0"))
+
+    def ps(self, *names, pi=b"\x12\x34"):
+        return self.s.program(pi + bytes(5) + bytes((len(names),)) + b"".join(n.ljust(8) for n in names))
+
+    def announce(self, carrier=22, c=0, pi=0x1234):
+        self.s.groups(sim.group(pi, 6 << 11 | carrier, c, 0x4BD7))
+
+    def tag(self, first=(1, 0, 8), second=(4, 11, 10), times=2, **kw):
+        for _ in range(times):
+            self.s.groups(sim.tag_group(first, second, pi=kw.pop("pi", 0x1234), **kw))
+
+    def song(self):
+        return self.s.title, self.s.artist
+
+    def test_accents(self):
+        self.rt(b"\x90 bient\x96t, No\x93l \x81 Qu\x82bec")
+        self.assertEqual(self.s.text, "â bientôt, Noël à Québec")
+        self.assertEqual(len(rds.HIGH), 128)
+        self.assertTrue(all(c == " " or c.isprintable() for c in rds.HIGH))
+
+    def test_title_and_artist(self):
+        self.rt(self.TEXT); self.announce(); self.tag(times=1)
+        self.assertEqual(self.song(), ("", ""))      # once could be a damaged group
+        self.tag(times=1)
+        self.assertEqual(self.song(), ("Song One", "Singer Two"))
+        self.tag(running=0)
+        self.assertEqual(self.song(), ("", ""))
+
+    def test_a_new_text_needs_new_tags(self):
+        self.rt(self.TEXT); self.announce(); self.tag()
+        self.rt(b"The news at noon, with the weather")
+        self.assertEqual(self.song(), ("", ""))
+        self.tag((1, 4, 4), (4, 0, 3))
+        self.assertEqual(self.song(), ("news", "The"))
+
+    def test_tags_outside_the_text_show_nothing(self):
+        self.rt(b"Short"); self.announce()
+        self.tag((1, 3, 40), (4, 60, 32))
+        self.assertEqual(self.song(), ("", ""))
+        self.tag((1, 0, 5), (4, 5, 1))
+        self.assertEqual(self.song(), ("Short", ""))
+
+    def test_wrong_announcements(self):
+        self.rt(self.TEXT)
+        for carrier, c in ((4, 0), (6, 0), (0, 0), (22, 1 << 13)):   # reserved groups, the other text
+            self.announce(carrier, c); self.tag(carrier=carrier)
+            self.assertEqual((self.s.carrier, self.song()), (None, ("", "")))
+
+    def test_another_station_coming_through(self):
+        self.ps(b"RADIO 1"); self.rt(self.TEXT); self.announce(); self.tag()
+        self.tag((1, 0, 4), (4, 0, 4), pi=0x5678)
+        self.assertEqual(self.song(), ("Song One", "Singer Two"))
+        self.ps(b"RADIO 2", pi=b"\x56\x78")
+        self.assertEqual((self.s.name, self.s.text, self.song()), ("RADIO 2", "", ("", "")))
+
+    def test_a_scrolled_name_is_not_steady(self):
+        with unittest.mock.patch.object(rds.time, "monotonic") as clock:
+            for now, name in ((100, b"SONG ONE"), (105, b"SINGER"), (110, b"RADIO 1")):
+                clock.return_value = now; self.ps(name)
+                self.assertFalse(self.s.steady)
+            clock.return_value = 131; self.ps(b"RADIO 1")
+            self.assertTrue(self.s.steady)
+
+    def test_nothing_changed_says_so(self):
+        self.assertTrue(self.rt(self.TEXT)); self.assertFalse(self.rt(self.TEXT))
+        self.assertTrue(self.ps(b"RADIO 1")); self.assertFalse(self.ps(b"RADIO 1"))
+
+    def test_garbage(self):
+        """Whatever is sent: no error, short texts, no control characters."""
+        rnd = random.Random(1)
+        t = iris.Tuner(None)
+        for _ in range(30000):
+            size = rnd.choice((0, 1, 4, 5, 8, 9, 15, 16, 17, 69, 255))
+            body = bytearray(rnd.randbytes(size))
+            code = rnd.choice((iris.EV_PS, iris.EV_TEXT, iris.EV_GROUPS))
+            if code == iris.EV_GROUPS and size >= 9:         # often well-formed, so that it gets further
+                body[0] = rnd.choice((1, 1, 1, 30, 255))
+                body[1:3] = struct.pack("<H", t.info.pi or 0)
+                if rnd.random() < .5:
+                    body[3:9] = struct.pack("<3H", 6 << 11 | rnd.randrange(32), 0, 0x4BD7)
+            elif size >= 3 and t.info.pi is not None and rnd.random() < .9:
+                body[:2] = struct.pack(">H", t.info.pi)
+            t.feed(bytes((code, size)) + bytes(body[:rnd.choice((size, size, size // 2))]))
+            i = t.info
+            for said in (i.name, i.text, i.title, i.artist, rds.KINDS["us"][i.kind], rds.KINDS["eu"][i.kind]):
+                self.assertLessEqual(len(said), 64)
+                self.assertTrue(said.isprintable(), said)
 
 
 class ControlDeviceTest(unittest.TestCase):
@@ -156,6 +276,16 @@ class DaemonTest(unittest.TestCase):
         while not self.chips[0].closed and time.time() < end:
             time.sleep(0.02)
         self.assertTrue(self.chips[0].closed); self.assertFalse(self.chips[0].on)
+
+    def test_the_song_reaches_the_app(self):
+        s, f = self.client()
+        self.say(s, cmd="on"); self.say(s, cmd="tune", khz=105700)
+        got = self.until(f, lambda x: x["title"])
+        self.assertEqual((got["title"], got["artist"], got["kind"], got["steady"]),
+                         ("L'été à la mer", "Zoé Exemple", "Top 40", False))
+        self.say(s, cmd="tune", khz=98500)
+        got = self.until(f, lambda x: x["text"].startswith("Now"))
+        self.assertEqual((got["title"], got["artist"]), ("", ""))
 
     def test_scan(self):
         s, f = self.client()

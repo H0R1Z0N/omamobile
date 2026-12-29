@@ -16,7 +16,7 @@ import socket
 import time
 from pathlib import Path
 
-from . import iris
+from . import iris, rds
 
 MAX_LINE = 1024
 MAX_SCAN = 80
@@ -54,16 +54,18 @@ class Daemon:
         self.stations, self.error, self.dirty = [], "", False
         self.running, self.next_poll = True, 0
         self.jack_state = jack()
+        self.steady = False
 
     # -- state
     def state(self):
         t = self.tuner
         low, high, step = iris.REGIONS[self.region][:3]
         s = {"on": bool(t and t.on), "low": low, "high": high, "step": step, "khz": 0,
-             "name": "", "text": "", "rssi": None, "stereo": False, "valid": False, "mono": False,
+             "name": "", "text": "", "title": "", "artist": "", "kind": "", "steady": False, "rssi": None, "stereo": False, "valid": False, "mono": False,
              "seeking": False}
         if t and t.on:
-            s.update(khz=t.freq, name=t.name, text=t.radiotext, rssi=t.rssi, stereo=t.stereo,
+            s.update(khz=t.freq, name=t.name, text=t.radiotext, title=t.info.title, artist=t.info.artist,
+                     kind=rds.KINDS[self.region][t.info.kind], steady=t.info.steady, rssi=t.rssi, stereo=t.stereo,
                      valid=t.valid, mono=t.mono, seeking=t.searching)
         s.update(scanning=self.scan is not None, stations=self.stations, error=self.error,
                  headphones=self.jack_state)
@@ -223,6 +225,9 @@ class Daemon:
             self.jack_state = jack
             self.mark()
         t = self.tuner
+        self.steady, steady = bool(t and t.info.steady), self.steady
+        if self.steady != steady:
+            self.mark()
         if t and t.on and not t.searching and self.scan is None and t.freq:
             old = (t.rssi, t.stereo)
             t.refresh()
@@ -241,6 +246,8 @@ class Daemon:
                     self.lost(err)
         try:
             self.step_scan()
+            if self.tuner and not self.tuner.searching:
+                self.tuner.follow_tags()
             if self.clients and time.monotonic() >= self.next_poll:
                 self.tick(time.monotonic())
         except iris.TunerError as err:

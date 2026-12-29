@@ -11,7 +11,7 @@ from pathlib import Path
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, GLib, GLibUnix, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, GLibUnix, Gtk, Pango  # noqa: E402
 
 from .audio import Player  # noqa: E402
 from .calls import Calls  # noqa: E402
@@ -38,9 +38,14 @@ class Saved:
         try:
             data = json.loads(self.path.read_text())
             self.khz = int(data.get("khz", 0))
-            self.favourites = {int(k): str(v)[:64] for k, v in data.get("favourites", {}).items()}
-        except (OSError, ValueError, TypeError, AttributeError):
-            pass
+            saved = list(data.get("favourites", {}).items())[:200]
+        except (OSError, ValueError, TypeError, AttributeError, OverflowError, RecursionError):
+            return
+        for k, v in saved:  # a broken entry goes, the others stay
+            try:
+                self.favourites[int(k)] = "".join(c for c in str(v)[:64] if c.isprintable())
+            except ValueError:
+                pass
 
     def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -82,7 +87,11 @@ class Link:
             return False
         *lines, self.buf = (self.buf + data).split(b"\n")
         if lines:
-            self.state(json.loads(lines[-1]))
+            try:
+                now = json.loads(lines[-1])
+            except ValueError:
+                return True
+            self.state(now)
         return True
 
     def say(self, cmd, **more):
@@ -122,11 +131,15 @@ class Window(Adw.ApplicationWindow):
             return b
 
         def label(*css, **kw):
-            return Gtk.Label(css_classes=list(css), justify=Gtk.Justification.CENTER, wrap=True, **kw)
+            # Breaks inside a word too: one long word from a station must not widen the window.
+            return Gtk.Label(css_classes=list(css), justify=Gtk.Justification.CENTER, wrap=True,
+                             wrap_mode=Pango.WrapMode.WORD_CHAR, **kw)
 
         self.banner = Adw.Banner()
-        self.name = label("title-2")
+        self.name = label("title-2", lines=2, ellipsize=3)
         self.freq = label("freq")
+        self.title = label("title-4", lines=2, ellipsize=3, visible=False)
+        self.artist = label(lines=2, ellipsize=3, visible=False)
         self.text = label("dim-label", lines=3, ellipsize=3)
         self.signal = Gtk.LevelBar(min_value=0, max_value=1, width_request=140, halign=Gtk.Align.CENTER)
         self.signal.update_property([Gtk.AccessibleProperty.LABEL], ["Signal"])
@@ -153,7 +166,7 @@ class Window(Adw.ApplicationWindow):
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12, margin_bottom=24,
                       margin_start=16, margin_end=16)
-        for w in (self.name, self.freq, self.text, self.signal, self.info, row, self.empty, self.list):
+        for w in (self.name, self.freq, self.title, self.artist, self.text, self.signal, self.info, row, self.empty, self.list):
             box.append(w)
         view = Adw.ToolbarView(content=Gtk.ScrolledWindow(
             hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True,
@@ -307,19 +320,26 @@ class Window(Adw.ApplicationWindow):
             self.saved.khz = khz
             self.store()
         name = now.get("name") or self.saved.favourites.get(khz, "")
-        if khz in self.saved.favourites and now.get("name") and self.saved.favourites[khz] != name:
+        # A name that keeps changing is a text scrolled through it: not saved over a name.
+        if khz in self.saved.favourites and now.get("name") and self.saved.favourites[khz] != name and (
+                now.get("steady") or not self.saved.favourites[khz]):
             self.saved.favourites[khz] = name
             self.store()
 
         shown = khz or self.saved.khz
         self.freq.set_label(mhz(shown) if shown else "–")
         self.name.set_label(name if on else "Radio off")
-        self.text.set_label(now.get("text", ""))
+        title, artist = now.get("title", ""), now.get("artist", "")
+        for w, said in ((self.title, title), (self.artist, artist),
+                        (self.text, "" if title and artist else now.get("text", ""))):
+            w.set_label(said)
+            w.set_visible(bool(said))
         rssi = now.get("rssi")
         self.signal.set_visible(on)
         self.signal.set_value(min(1, max(0, ((rssi if rssi is not None else -115) + 110) / 60)))
         self.info.set_label("Looking for stations…" if now.get("scanning") else "Seeking…" if busy else
-                            "MHz · Stereo" if now.get("stereo") else "MHz")
+                            " · ".join(["MHz"] + ["Stereo"] * bool(now.get("stereo")) +
+                                       [now.get("kind")] * bool(now.get("kind"))))
         self.play.set_icon_name("media-playback-stop-symbolic" if on else "media-playback-start-symbolic")
         tip = "Turn off" if on else "Turn on"
         self.play.set_tooltip_text(tip)
@@ -350,7 +370,7 @@ class Window(Adw.ApplicationWindow):
         self.list.remove_all()
         for k, title, fav in rows:
             sub = f"{mhz(k)} MHz" if not title.endswith(" MHz") else ""
-            row = Adw.ActionRow(title=GLib.markup_escape_text(title), subtitle=sub, activatable=True)
+            row = Adw.ActionRow(title=GLib.markup_escape_text(title), subtitle=sub, activatable=True, title_lines=1)
             row.khz = k
             if fav:
                 row.add_prefix(Gtk.Image(icon_name="starred-symbolic"))

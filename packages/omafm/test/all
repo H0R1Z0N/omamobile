@@ -1,7 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
 # omafm's own checks. No phone and no radio: the chip is omafm/sim.py, and
-# ModemManager a stand-in on a private bus. The window isn't opened.
+# ModemManager a stand-in on a private bus. The window is drawn only where
+# gtk4-broadwayd is there, and not on the screen.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 fail() { echo "not ok - $1" >&2; exit 1; }
@@ -28,6 +29,6 @@ import gi
 gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1")
 from gi.repository import Adw, GLibUnix, Gtk
 PY
-then echo "skip - no dbus-run-session, GTK 4 or libadwaita: the phone call tests"
-else run test.test_calls; fi
+then echo "skip - no dbus-run-session, GTK 4 or libadwaita: the phone call and window tests"
+else run test.test_calls; run test.test_app; fi
 echo "ok - omafm: the receiver, its service and phone calls, against stand-ins"

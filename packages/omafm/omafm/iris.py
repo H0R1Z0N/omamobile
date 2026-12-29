@@ -10,6 +10,8 @@ import struct
 import time
 from collections import deque
 
+from . import rds
+
 RECV, COMMON = 0x13, 0x15
 
 
@@ -20,11 +22,11 @@ def op(ogf, ocf):
 ENABLE, DISABLE, GET_CONF, SET_CONF = (op(RECV, n) for n in (1, 2, 3, 4))
 SET_MUTE, SET_STEREO = op(RECV, 5), op(RECV, 6)
 GET_STATION, SEARCH, CANCEL_SEARCH = op(RECV, 0x0A), op(RECV, 0x0E), op(RECV, 0x11)
-RDS_PROCESS, EVENT_MASK = op(RECV, 0x13), op(RECV, 0x16)
+RDS_GROUPS, RDS_PROCESS, EVENT_MASK = op(RECV, 0x12), op(RECV, 0x13), op(RECV, 0x16)
 TUNE = op(COMMON, 1)
 
 EV_TUNE, EV_RDS_LOCK, EV_STEREO, EV_SERVICE = 1, 2, 3, 4
-EV_PS, EV_TEXT, EV_COMPLETE, EV_STATUS = 0x09, 0x0A, 0x0F, 0x10
+EV_GROUPS, EV_PS, EV_TEXT, EV_COMPLETE, EV_STATUS = 0x08, 0x09, 0x0A, 0x0F, 0x10
 EV_SEARCH_DONE = 0x12
 
 # low kHz, high kHz, step kHz, emphasis (0 = 75 us), spacing code, RDS standard (0 = RBDS)
@@ -37,12 +39,6 @@ REGIONS = {
 
 class TunerError(Exception):
     pass
-
-
-def text(raw):
-    """RDS text: printable ASCII, the rest dropped. Radio data is untrusted."""
-    raw = raw.split(b"\r")[0].split(b"\0")[0]
-    return " ".join("".join(chr(c) if 32 <= c < 127 else " " for c in raw).split())
 
 
 class Tuner:
@@ -58,13 +54,23 @@ class Tuner:
         self.searching = False
         self.search_done = False
         self.mono = False
+        self.mask = 0           # the raw groups the chip passes on
+        self.tags = True        # until it refuses to
         self.clear_station()
         self.freq = 0
 
     def clear_station(self):
-        self.name = self.radiotext = ""
+        self.info = rds.Station()
         self.rssi = self.sinr = None
         self.stereo = self.valid = self.rds_sync = False
+
+    @property
+    def name(self):
+        return self.info.name
+
+    @property
+    def radiotext(self):
+        return self.info.text
 
     # -- packets
     def feed(self, packet):
@@ -89,12 +95,10 @@ class Tuner:
             self.stereo = bool(body[0])
         elif code == EV_SERVICE and body:
             self.valid = bool(body[0])
-        elif code == EV_PS and len(body) >= 16:
-            count = body[7]
-            parts = [text(body[8 + 8 * i:16 + 8 * i]) for i in range(count)]
-            self.name = " ".join(p for p in parts if p)[:64]
-        elif code == EV_TEXT and len(body) >= 5:
-            self.radiotext = text(body[5:69])
+        elif code in (EV_PS, EV_TEXT, EV_GROUPS):
+            took = {EV_PS: self.info.program, EV_TEXT: self.info.radiotext, EV_GROUPS: self.info.groups}[code]
+            if not took(body):
+                return
         elif code == EV_SEARCH_DONE:
             self.searching = False
             self.search_done = True
@@ -144,6 +148,8 @@ class Tuner:
             self.command(SET_CONF, struct.pack("<BBBBII", self.emphasis, self.spacing,
                                                self.rds, 0, self.low, self.high))
             self.command(RDS_PROCESS, struct.pack("<I", 7))
+            self.mask = 0
+            self.follow_tags()
         except Exception:
             self.power_off()
             raise
@@ -154,6 +160,19 @@ class Tuner:
         self.on = self.searching = False
         self.clear_station()
         self.command(DISABLE)
+
+    def follow_tags(self):
+        """Ask the chip for the groups that name the song: 3A says which group
+        carries the tags at this station. Not between a command and its answer."""
+        mask = 1 << rds.GROUP_3A | (1 << self.info.carrier if self.info.carrier else 0)
+        if not (self.on and self.tags) or self.mask & mask == mask:
+            return
+        try:
+            self.command(RDS_GROUPS, struct.pack("<IIB", mask, 1, 0))
+            self.mask = mask
+        except TunerError as err:  # the radio works without them
+            print(f"no song titles from this chip: {err}", flush=True)
+            self.tags = False
 
     def tune(self, khz):
         khz = min(max(int(khz), self.low), self.high)
