@@ -2,6 +2,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -21,7 +22,9 @@ import "BackLink.js" as BackLink
 // input mask leaves only the outer few pixels to the gesture, and everything
 // else passes through to what is below. Normal exclusion keeps the strips
 // between the status bar and the on-screen keyboard (or the dock), so they
-// never take the keyboard's edge keys. They hide for a real fullscreen
+// never take the keyboard's edge keys. A plain tap on a strip is not for
+// Back: it is clicked through to what is below (a browser's own back arrow
+// and menu button reach the screen's edge). They hide for a real fullscreen
 // window (video, the screensaver), as the home pill does, and they are not
 // drawn over the lock screen (hypr/phone.lua gives them no above_lock rule).
 Item {
@@ -147,7 +150,10 @@ Item {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     // Only the strip at the very edge takes touches.
-    mask: Region { item: strip }
+    // None while a tap is clicked through, so the click lands below.
+    mask: Region { item: tapThrough.running ? null : strip }
+
+    Process { id: tapThrough }
 
     Item {
       anchors.fill: parent
@@ -158,6 +164,21 @@ Item {
         anchors.bottom: parent.bottom
         x: win.rightEdge ? parent.width - width : 0
         width: root.edge
+
+        // Cancelled once the finger moves past the drag threshold or stays
+        // (a long press, from bin/omamobile-longpress-menu's 0.5 s on), so
+        // neither a swipe nor a hold clicks.
+        TapHandler {
+          acceptedDevices: PointerDevice.TouchScreen
+          gesturePolicy: TapHandler.DragThreshold
+          longPressThreshold: 0.5
+          onTapped: function(point) {
+            if (tapThrough.running || !win.screen) return
+            var at = strip.mapToItem(null, point.position.x, point.position.y)
+            tapThrough.command = BackModel.tapArgv(win.screen.name, win.rightEdge, at.x, at.y)
+            tapThrough.running = true
+          }
+        }
 
         // The touch stays with this surface once it lands on the strip,
         // so the drag keeps arriving after the finger leaves it.
