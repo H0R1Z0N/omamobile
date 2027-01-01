@@ -173,6 +173,7 @@
   "wifi.disconnect": "Disconnect",
   "wifi.disconnected": "Disconnected",
   "wifi.disconnecting": "Disconnecting…",
+  "wifi.failureFor": "%1: %2",
   "wifi.forget": "Forget",
   "wifi.forgetting": "Forgetting…",
   "wifi.noRadio": "No Wi-Fi radio",
