@@ -154,6 +154,13 @@ Item {
     mask: Region { item: tapThrough.running ? null : strip }
 
     Process { id: tapThrough }
+    // A hyprctl or wlrctl that never answers must not leave the strip without
+    // touches, or Back would be gone until the shell restarts.
+    Timer {
+      interval: 3000
+      running: tapThrough.running
+      onTriggered: tapThrough.running = false
+    }
 
     Item {
       anchors.fill: parent
