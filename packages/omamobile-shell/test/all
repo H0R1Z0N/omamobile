@@ -1699,7 +1699,7 @@ elif [[ $rc != 0 ]]; then
   printf '%s\n' "$out" >&2
   fail "voice lock (test/voice-lock.py)"
 else
-  pass "the power key's lock ends the voice bar's own recording"
+  pass "every lock ends the voice bar's own recording"
 fi
 test/home-command.sh || fail "omamobile-home"
 test/reboot-command.sh || fail "omamobile-reboot"
