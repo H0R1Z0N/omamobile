@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import struct
 import socket
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import Mock, MagicMock, patch
@@ -68,7 +69,7 @@ class ServiceTests(unittest.TestCase):
     def deliver_sms(self, text, second=0, reference=1, part=None, month=9):
         """One SMS indication with the service centre's time 2026-<month>-29 12:34:<second>."""
         head=bytes([5,0,3,*part]) if part else b''
-        body=head+text.encode('utf-16-be')
+        body=head+(text if isinstance(text,bytes) else text.encode('utf-16-be','surrogatepass'))
         swap=lambda n: n%10<<4|n//10
         data=(bytes.fromhex('07912120550521f3')+bytes([0x40 if part else 0])+bytes.fromhex('0b912120550521f30008')
               +bytes([0x62,swap(month),0x92,0x21,0x43,swap(second),0,len(body)])+body)
@@ -107,6 +108,24 @@ class ServiceTests(unittest.TestCase):
             now.return_value+=2*86400
             self.deliver_sms('two',2,part=(7,2,2)); self.deliver_sms('one ',1,part=(7,2,1))
         self.assertEqual(self.shown_texts(),['one two'])
+    def test_an_emoji_cut_between_two_parts_is_whole(self):
+        halves=('one \ud83d',1,1),('\ude42 two',2,2)
+        for reference,order in enumerate((halves,halves[::-1])):
+            for text,seq,second in order: self.deliver_sms(text,second+10*reference,part=(reference,2,seq))
+        # delivered again, it is still the same text
+        for text,seq,second in halves: self.deliver_sms(text,second,part=(0,2,seq))
+        self.assertEqual(self.shown_texts(),['one 🙂 two']*2)
+    def test_broken_unicode_still_gives_a_readable_text(self):
+        self.deliver_sms('half \ud83d',1)
+        self.deliver_sms(b'\x00a\x00',2,part=(1,2,1)); self.deliver_sms('bc',3,part=(1,2,2))
+        self.deliver_sms('x \ud83d',4,part=(2,2,1)); self.deliver_sms('y',5,part=(2,2,2))
+        self.assertEqual(self.shown_texts(),['half \ufffd','a\ufffdbc','x \ufffdy'])
+    def test_a_part_from_before_the_upgrade_joins_as_text(self):
+        self.db.execute('ALTER TABLE parts DROP COLUMN utf16'); self.db.commit()
+        self.db.execute("INSERT INTO parts VALUES ('old','+12025550123',1,2,1,'one ','2026-09-29T12:34:01+00:00',?,'')",(app_service.time.time(),))
+        self.db.commit(); app_service.database(self.root/'db').close()
+        self.deliver_sms('two 🙂',2,part=(1,2,2))
+        self.assertEqual(self.shown_texts(),['one two 🙂'])
     def test_shown_sms_are_remembered_after_an_upgrade_and_up_to_a_limit(self):
         self.db.execute('DROP TABLE shown'); self.db.commit()     # a database from before 0.3.66
         app_service.database(self.root/'db').close()
@@ -637,3 +656,51 @@ class RefusedAudioTests(unittest.TestCase):
         self.assertIsNone(svc.audio)
         self.assertFalse(svc.muted)
         self.assertIn('earpiece mode off', svc.audio_error)
+
+
+class MuteTests(unittest.TestCase):
+    """The status says "muted" only if the mixer has muted the microphone."""
+
+    def setUp(self):
+        self.service = app_service.Service.__new__(app_service.Service)
+        self.service.audio = MagicMock()
+        self.service.audio_error = ''
+        self.service.muted = False
+        self.service.subscribers = []
+        # What status() needs besides the audio is not the point here.
+        self.service.status = lambda: dict(audio=dict(mute=self.service.muted))
+
+    def ask(self, value):
+        """One request over the socket, as a client sends it."""
+        ours, theirs = socket.socketpair()
+        with ours, theirs:
+            ours.settimeout(5)
+            ours.sendall(json.dumps(dict(action='audio', what='mute', value=value)).encode() + b'\n')
+            app_service.serve_one(self.service, theirs, {os.getuid()})
+            return json.loads(ours.recv(4096))
+
+    def test_mute_and_unmute(self):
+        self.assertEqual(self.ask('on'), dict(ok=True, result=dict(mute=True)))
+        self.assertTrue(self.service.muted)
+        self.assertEqual(self.ask('off'), dict(ok=True, result=dict(mute=False)))
+        self.assertFalse(self.service.muted)
+        self.assertEqual([c.args for c in self.service.audio.mixer.call_args_list],
+                         [('cset', 'Incall Mic Mute', '1'), ('cset', 'Incall Mic Mute', '0')])
+
+    def test_a_refused_mute_changes_nothing(self):
+        self.service.audio.mixer.side_effect = RuntimeError('voice mixer operation failed')
+        self.assertFalse(self.ask('on')['ok'])
+        self.assertFalse(self.service.muted)
+        self.service.muted = True
+        self.assertFalse(self.ask('off')['ok'])
+        self.assertTrue(self.service.muted)
+
+    def test_a_mixer_that_hangs_counts_as_open_and_does_not_stop_the_service(self):
+        self.service.audio.mixer.side_effect = subprocess.TimeoutExpired('amixer', 10)
+        for before in (False, True):
+            self.service.muted = before
+            for value in ('on', 'off'):
+                answer = self.ask(value)
+                self.assertFalse(answer['ok'])
+                self.assertIn('did not answer', answer['error'])
+                self.assertFalse(self.service.muted)

@@ -288,6 +288,54 @@ Item {
       compare(harness.password, "57", "the next digit goes to the pad")
     }
 
+    // Rapid digits (or Backspace/Return/Escape) arriving right
+    // after the first digit while shown === false && pendingFocus === true
+    // (before the 220 ms animation advances progress < 1) must not drop.
+    function test_rapid_digits_during_reveal_transition_are_kept() {
+      harness.view.forcePasswordFocus()
+      verify(glance().activeFocus, "the glance holds the keys while it is up")
+      keyClick(Qt.Key_1)
+      compare(glance().showing, false, "first digit starts revealing the PIN view")
+      // No settle(): progress may still be 1 with pendingFocus === true.
+      keyClick(Qt.Key_2)
+      keyClick(Qt.Key_3)
+      keyClick(Qt.Key_4)
+      settle()
+      compare(harness.password, "1234", "rapid digits during reveal are not dropped")
+      compare(glance().showing, false)
+    }
+
+    function test_rapid_digit_and_return_during_reveal_submits() {
+      harness.view.forcePasswordFocus()
+      verify(glance().activeFocus, "the glance holds the keys while it is up")
+      keyClick(Qt.Key_0)
+      keyClick(Qt.Key_0)
+      keyClick(Qt.Key_0)
+      keyClick(Qt.Key_0)
+      keyClick(Qt.Key_Return)
+      settle()
+      compare(harness.submitted, ["0000"], "rapid PIN burst + Return submits without dropping")
+      compare(harness.password, "", "submit clears the PIN field")
+    }
+
+    function test_rapid_backspace_and_escape_during_reveal() {
+      harness.view.forcePasswordFocus()
+      verify(glance().activeFocus, "the glance holds the keys while it is up")
+      keyClick(Qt.Key_1)
+      keyClick(Qt.Key_2)
+      keyClick(Qt.Key_Backspace)
+      settle()
+      compare(harness.password, "1", "backspace during reveal trims the last digit")
+      harness.view.wakeSerial += 1
+      settle()
+      compare(glance().showing, true)
+      harness.view.forcePasswordFocus()
+      keyClick(Qt.Key_9)
+      keyClick(Qt.Key_Escape)
+      settle()
+      compare(harness.password, "", "escape during reveal clears the typed digit")
+    }
+
     function test_idle_returns_to_glance() {
       var idle = findChild(glance(), "lockGlanceIdle")
       verify(idle)
@@ -412,6 +460,37 @@ Item {
       wait(500)
       toPin()
       compare(glance().showing, false)
+    }
+
+    // What the lock last asked of the on-screen keyboard (patch 0055), and
+    // the call finishing as it does on a phone.
+    function keyboardAsked() {
+      settle()
+      var asked = ""
+      for (var i = 0; i < Quickshell.started.length; i++) {
+        var argv = Quickshell.started[i].map(String)
+        if (argv.indexOf("SetVisible") >= 0) asked = argv[argv.length - 1]
+      }
+      return asked
+    }
+
+    function test_password_asks_for_the_keyboard_at_every_swipe() {
+      Quickshell.responder = function(argv) { return argv.map(String).indexOf("SetVisible") >= 0 ? "" : null }
+      writeFile(".local/state/omarchy/toggles/credential-password", "1\n")
+      settle()
+      for (var i = 0; i < 3; i++) {
+        toPin()
+        compare(keyboardAsked(), "true", "the field brings the keyboard")
+        show()
+        compare(keyboardAsked(), "false", "the glance folds it")
+      }
+    }
+
+    function test_pin_never_asks_for_the_keyboard() {
+      Quickshell.responder = function(argv) { return argv.map(String).indexOf("SetVisible") >= 0 ? "" : null }
+      Quickshell.started = []
+      toPin()
+      verify(keyboardAsked() !== "true")
     }
 
     function test_failed_attempt_keeps_pin_view() {

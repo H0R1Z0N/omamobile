@@ -2,6 +2,7 @@
 import env  # noqa: F401  (paths and sys.path first)
 import contextlib
 import io
+import os
 import tempfile
 from pathlib import Path
 import unittest
@@ -459,10 +460,12 @@ class SlotTests(unittest.TestCase):
 
     def run_choose(self, payload, mode='auto', mapping=None):
         client = Mock()
-        sent = []
+        sent = self.requests = []
+        self.timeouts = {}
 
         def request(ident, data=b'', **k):
             sent.append((ident, data))
+            self.timeouts[ident] = k.get('timeout')
             if ident == 0x024d:
                 if isinstance(payload, Exception):
                     raise payload
@@ -471,9 +474,9 @@ class SlotTests(unittest.TestCase):
                 raise mapping
             return b''
         client.request.side_effect = request
-        net = dict(sim_slot=mode)
+        net = {} if mode is None else dict(sim_slot=mode)
         with patch('builtins.print') as out:
-            CHOOSE_SLOT(client, net)
+            self.again = CHOOSE_SLOT(client, net)
         lines = ' '.join(str(c.args) for c in out.call_args_list)
         return [s for s in sent if s[0] == 0x0250], lines
 
@@ -512,25 +515,87 @@ class SlotTests(unittest.TestCase):
         self.assertNotIn('238', lines)
         self.assertNotIn('ee', lines.replace('refused', ''))
 
-    def test_bad_mode_and_short_payload(self):
-        with self.assertRaises(ValueError):
-            self.run_choose(slots((1, False, False, 0)), 'sim2')
+    def test_the_default_sends_nothing_at_all(self):
+        payload = slots((1, True, True, 1), (0, False, False, 0))
+        for mode in (None, 'modem', SETTINGS['network']['sim_slot']):
+            with self.subTest(mode=mode):
+                self.run_choose(payload, mode)
+                self.assertEqual(self.requests, [])
+                self.assertTrue(self.again)
+
+    def test_a_bad_mode_is_logged_and_sends_nothing(self):
+        _, lines = self.run_choose(slots((1, True, True, 1), (0, False, False, 0)), 'sim2')
+        self.assertEqual(self.requests, [])
+        self.assertIn("isn't one of", lines)
+
+    def test_a_short_payload_keeps_the_mapping(self):
         self.assertEqual(self.run_choose(bytes([2]) + bytes(105))[0], [])
+
+    def test_more_records_than_the_count_are_accepted(self):
+        payload = slots((1, True, True, 1), (0, False, False, 0)) + bytes(210)   # a Pixel 10a's 421 bytes
+        self.assertEqual(len(self.run_choose(payload)[0]), 1)
+
+    def test_no_answer_is_not_a_refusal_and_is_not_sent_again(self):
+        payload = slots((1, True, True, 1), (0, False, False, 0))
+        sent, lines = self.run_choose(payload, mapping=TimeoutError('no answer'))
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(self.timeouts[0x0250], 30)
+        self.assertIn('may still have happened', lines)
+        self.assertNotIn('refused', lines)
+        self.assertFalse(self.again)
+        self.run_choose(payload, mapping=ModemError(2, b''))
+        self.assertTrue(self.again)
+
+    def test_no_mapping_while_an_esim_session_holds_its_stack(self):
+        payload = slots((1, True, True, 1), (0, False, False, 0))
+        held = bringup.lock_esim_stack()
+        try:
+            sent, lines = self.run_choose(payload)
+            self.assertEqual(sent, [])
+            self.assertIn('omamobile-esim', lines)
+        finally:
+            os.close(held)
+        self.assertEqual(len(self.run_choose(payload)[0]), 1)
+        after = bringup.lock_esim_stack()           # let go of again after the mapping
+        self.assertIsNotNone(after)
+        os.close(after)
+
+    def test_a_device_file_sets_the_default_and_the_owner_wins(self):
+        packaged = Path(__file__).resolve().parent.parent / 'etc/omamobile/modem-sit.conf'
+        with tempfile.TemporaryDirectory() as directory:
+            device = Path(directory, 'device')
+            device.mkdir()
+            (device / '50-device.conf').write_text('[network]\nsim_slot = auto\napn = not.taken\n')
+            owner = Path(directory, 'owner.conf')
+            owner.write_text('[network]\nsim_slot = esim\n')
+            with patch.object(paths, 'DEVICE_DEFAULTS', device):
+                shipped = paths.config(packaged)
+                self.assertEqual(shipped['network']['sim_slot'], 'auto')
+                self.assertNotEqual(shipped['network']['apn'], 'not.taken')
+                self.assertEqual(paths.config(owner)['network']['sim_slot'], 'esim')
+            with patch.object(paths, 'DEVICE_DEFAULTS', Path(directory, 'none')):
+                self.assertEqual(paths.config(packaged)['network']['sim_slot'], 'modem')
 
 
 class SlotRecheckTests(unittest.TestCase):
-    def test_no_card_after_the_first_choice_chooses_once_more(self):
+    def choices(self, again):
         service = Mock()
         service.client.request.side_effect = [sim(0)] * 30 + [sim(1, (2, 5))]
         service.client.next_indication.return_value = None
-        choose = Mock()
+        choose = Mock(return_value=again)
         with patch.object(bringup.time, 'monotonic', side_effect=clock()), \
              patch.object(bringup, 'choose_slot', choose), \
              patch.object(bringup, 'radio_state', side_effect=InterruptedError), \
              patch('builtins.print'):
             with self.assertRaises(InterruptedError):
                 bringup.start(service, SETTINGS)
-        self.assertEqual(choose.call_count, 2)
+        return choose.call_count
+
+    def test_no_card_after_the_first_choice_chooses_once_more(self):
+        self.assertEqual(self.choices(True), 2)
+
+    def test_an_unanswered_mapping_is_not_chosen_again(self):
+        self.assertEqual(self.choices(False), 1)
 
 
 class SimStageTests(unittest.TestCase):

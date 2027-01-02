@@ -42,6 +42,8 @@ step up to the internet bearer ends start-up; the service exits and the
 modem stays up for diagnosis. An IMS step that fails leaves the service
 running with data only, unless [network] ims_required = yes.
 """
+import fcntl
+import os
 import time
 
 from at import radio, radio_state
@@ -49,6 +51,7 @@ import carrier_apn
 from data_call import APN_TYPES, activate, attach_bearer, configured_profiles, entries, initial_attach
 from data_call import owned_ids, provision_profiles, record_modem_owned, summary
 import data_call
+import paths
 from data_call import paths as bearer_paths
 from ims import register, start_stack
 from isim import bearer_dns, ipv6_pcscf, resolve_on_bearer, resolve_system
@@ -114,8 +117,10 @@ def sim_ready(payload):
 # the ATR, EID and ICCID bytes are never kept or logged.
 SLOT_RECORD = 105
 PORT = 0x35
-SLOT_MODES = ('auto', 'tray', 'esim')
+SLOT_MODES = ('modem', 'auto', 'tray', 'esim')
 SLOT_RECHECK = 10
+# A Pixel 10a's modem took more than 30 s to answer a mapping it had applied.
+SLOT_TIMEOUT = 30
 
 
 def slot_status(payload):
@@ -149,34 +154,65 @@ def slot_target(slots, mode):
     return None
 
 
+def lock_esim_stack():
+    """omamobile-esim's lock on the eSIM's stack, taken without waiting: a
+    file descriptor, or None while a download or another profile change holds
+    it. The caller closes it."""
+    os.makedirs(paths.RUN, mode=0o700, exist_ok=True)
+    fd = os.open(paths.RUN / 'ipc1.lock', os.O_CREAT | os.O_RDWR | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    return fd
+
+
 def choose_slot(client, net):
     """[network] sim_slot: map logical slot 0 (this service's SIM stack) to
     the tray or the eUICC before the SIM wait, with stock's one-entry
     SET_LOGICAL_TO_PHYSICAL_SLOT_MAPPING (count, then physical slot and port
-    pairs, four of them). A modem without slot status keeps its mapping."""
-    mode = net.get('sim_slot', 'auto').strip().lower()
+    pairs, four of them). modem, the default, sends nothing at all. A modem
+    without slot status keeps its mapping. Returns False when a mapping got
+    no answer, so it is never sent twice; else True."""
+    mode = net.get('sim_slot', 'modem').strip().lower()
     if mode not in SLOT_MODES:
-        raise ValueError('[network] sim_slot must be auto, tray or esim')
+        print(f"sim_slot = {mode!r} isn't one of {', '.join(SLOT_MODES)}; "
+              "keeping the modem's mapping", flush=True)
+        return True
+    if mode == 'modem':
+        return True
     try:
         slots = slot_status(client.request(0x024d))
     except (ModemError, TimeoutError, ValueError) as error:
         print(f'SIM slots: no slot status ({error}); keeping the modem\'s mapping', flush=True)
-        return
+        return True
     print('SIM slots (physical, card state, eUICC, profile, logical):', slots, flush=True)
     target = slot_target(slots, mode)
     if target is None:
         print(f'SIM slots: {mode}: nothing to switch to; keeping the modem\'s mapping', flush=True)
-        return
+        return True
     name = 'eUICC' if target[2] else 'tray'
     if target[4] == 0:
         print(f'SIM slots: the {name} (physical {target[0]}) is already this stack\'s SIM', flush=True)
-        return
+        return True
+    lock = lock_esim_stack()
+    if lock is None:
+        print('SIM slots: omamobile-esim is using the eSIM; keeping the modem\'s mapping', flush=True)
+        return True
     try:
-        client.request(0x0250, bytes([1, target[0], 0]) + bytes(6))
-    except (ModemError, TimeoutError) as error:
+        client.request(0x0250, bytes([1, target[0], 0]) + bytes(6), timeout=SLOT_TIMEOUT)
+    except ModemError as error:
         print(f'SIM slots: switching to the {name} (physical {target[0]}) refused ({error})', flush=True)
-        return
+        return True
+    except TimeoutError:
+        print(f'SIM slots: no answer within {SLOT_TIMEOUT} s to switching to the {name} '
+              f'(physical {target[0]}); it may still have happened', flush=True)
+        return False
+    finally:
+        os.close(lock)
     print(f'SIM slots: this stack now uses the {name} (physical {target[0]})', flush=True)
+    return True
 
 
 # AOSP RIL_AppState values that need the user (the RIL has no PIN entry):
@@ -431,7 +467,7 @@ def start(service, settings, stopped=lambda: False):
     slot_check = None
 
     def usim_ready():
-        nonlocal previous, locked, last, slot_check, sim_already_ready
+        nonlocal previous, locked, last, sim_already_ready, slot_check
         payload = client.request(0x0200)
         ready = sim_ready(payload)
         last = payload
@@ -439,8 +475,9 @@ def start(service, settings, stopped=lambda: False):
             sim_already_ready = True
         # Still no card SLOT_RECHECK s into the wait: the slot status read
         # before it may have been stale (a mapping still settling), or the
-        # eUICC was slow to come up. Choose once more.
-        if payload[:1] == b'\0' and slot_check != 'done':
+        # eUICC was slow to come up. Choose once more, but never after a
+        # mapping the modem didn't answer: it may still have happened.
+        if payload[:1] == b'\0' and slot_again and slot_check != 'done':
             if slot_check is None:
                 slot_check = time.monotonic()
             elif time.monotonic() - slot_check >= SLOT_RECHECK:
@@ -463,7 +500,7 @@ def start(service, settings, stopped=lambda: False):
             raise RuntimeError('SIM not usable: ' + LOCK_ADVICE[lock])
         return ready
     service.stage('sim')
-    choose_slot(client, net)
+    slot_again = choose_slot(client, net)
     print('Startup: waiting for physical USIM ready', flush=True)
     timeout = net.getint('sim_timeout', 120)
     try:
