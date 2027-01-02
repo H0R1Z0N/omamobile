@@ -352,6 +352,169 @@ class SwitchedOffTests(unittest.TestCase):
             self.assertTrue(self.start(config), config)
 
 
+class RoamingServiceTests(unittest.TestCase):
+    """The whole service against a stand-in ip: when the route is there."""
+
+    def serve(self, states, roaming='no', probe=None, sleeps=None, wifi=()):
+        """Runs main() through the registration states (None: no state file),
+        one per wait; the default route's presence at each, and the state at
+        every time it was added. sleeps: {wait number: sleep starts or ends};
+        wifi: the wait numbers from which on Wi-Fi leads out, or not."""
+        import json
+        states = list(states)
+        seen, routes, log = [], set(), []
+        with tempfile.TemporaryDirectory() as temp:
+            temp = Path(temp)
+            conf, state, response = temp / 'conf', temp / 'state.json', temp / 'response'
+            conf.write_text(f'[data]\nroaming = {roaming}\n')
+            response.write_bytes(bytes([0, 0, 1, 0]))
+
+            def become(value):
+                state.unlink(missing_ok=True)
+                if value is not None:
+                    state.write_text(json.dumps(dict(modem=dict(registration=value))))
+
+            def step(*_):
+                seen.append((states.pop(0), bool(routes)))
+                events = [sleeps[len(seen)]] if sleeps and len(seen) in sleeps else []
+                if states:
+                    become(states[0])
+                else:
+                    response.unlink(missing_ok=True)
+                return events
+
+            def run(*args):
+                if args[:3] == ('ip', 'route', 'add'):
+                    log.append(json.loads(state.read_text())['modem']['registration'] if state.exists() else None)
+                    routes.add(args[5])
+                elif args[:3] == ('ip', 'route', 'del'):
+                    routes.discard(args[5])
+                elif args[:4] == ('ip', '-j', 'route', 'show'):
+                    others = [dict(dev='wlan0', metric=600)] if len(seen) in wifi else []
+                    return json.dumps([dict(dev=d, metric=700) for d in routes] + others).encode()
+                elif args[:3] == ('ip', '-j', '-s'):
+                    return json.dumps([dict(stats64=dict(rx=dict(packets=0, bytes=0), tx=dict(packets=0, bytes=0)))]).encode()
+                elif args[:3] == ('ip', '-j', 'address'):
+                    return b'[{"flags": [], "addr_info": []}]'
+                return b''
+
+            def undo(args, **_):
+                if tuple(args[:3]) == ('ip', 'route', 'del'):
+                    routes.discard(args[5])
+
+            class Watch:
+                wait = staticmethod(step)
+                close = staticmethod(lambda: None)
+
+            class NoResolver:
+                update = restore = staticmethod(lambda *_: None)
+            become(states[0])
+            with patch.object(data_network.paths, 'CONFIG', conf), patch.object(data_network.paths, 'RUN', temp), \
+                 patch.object(data_network, 'INTERFACE', temp / 'data-interface'), \
+                 patch.object(data_network, 'RESPONSE', response), \
+                 patch.object(data_network, 'configuration', lambda _: ('192.0.2.1', [])), \
+                 patch.object(data_network, 'run', run), \
+                 patch.object(data_network.subprocess, 'run', undo), \
+                 patch.object(data_network, 'answers', probe(become) if probe else lambda _: True), \
+                 patch.object(data_network, 'resolver_for', lambda *_: NoResolver), \
+                 patch.object(data_network, 'SleepWatch', Watch), \
+                 patch.object(data_network.cp, 'online', lambda: True), \
+                 patch.object(data_network.signal, 'signal', lambda *_: None), \
+                 patch.object(data_network.time, 'sleep', step):
+                data_network.main()
+        self.assertEqual(routes, set())
+        return seen, log
+
+    def test_start_waits_for_the_home_network(self):
+        seen, added = self.serve([None, 'unknown', 'searching', 'home', 'home'])
+        self.assertEqual(seen, [(None, False), ('unknown', False), ('searching', False), ('home', True), ('home', True)])
+        self.assertEqual(added, ['home'])
+
+    def test_abroad_it_never_adds_the_route(self):
+        seen, added = self.serve(['unknown', 'roaming', 'searching', 'roaming'])
+        self.assertEqual((len(seen), added), (4, []))
+
+    def test_a_gap_or_sitd_gone_takes_the_route_away_until_home(self):
+        seen, added = self.serve(['home', 'searching', 'roaming', 'searching', None, 'home'])
+        self.assertEqual([routed for _, routed in seen], [True, False, False, False, False, True])
+        self.assertEqual(added, ['home', 'home'])
+
+    def test_with_roaming_on_nothing_waits(self):
+        seen, added = self.serve([None, 'searching', 'roaming'], roaming='yes')
+        self.assertEqual([routed for _, routed in seen], [True, True, True])
+        self.assertEqual(added, [None])
+
+    def test_roaming_found_while_probing_waits_again(self):
+        tries = []
+        def probe(become):
+            def answers(_):
+                tries.append(1)
+                if len(tries) == 1:
+                    become('roaming')
+                return True
+            return answers
+        seen, added = self.serve(['home', 'home', 'home'], probe=probe)
+        self.assertEqual([routed for _, routed in seen], [False, True, True])
+        self.assertEqual(added, ['home', 'home'])
+        self.assertEqual(len(tries), 2)   # the first device was put back, not kept
+
+    def test_a_gap_with_wifi_up_puts_the_route_back_behind_it(self):
+        # Otherwise the next sleep would find no route to hold, and the wake
+        # would add it at once, before Wi-Fi is back.
+        seen, added = self.serve(['home', 'searching', 'home', 'home'], wifi=(0, 1, 2, 3, 4))
+        self.assertEqual([routed for _, routed in seen], [True, False, True, True])
+        self.assertEqual(added, ['home', 'home'])
+
+    def test_asleep_while_searching_still_waits_for_wifi_at_home(self):
+        # The route was away for the search when the sleep was announced; at
+        # the wake it waits for Wi-Fi like one that was there.
+        seen, added = self.serve(['home', 'searching', 'searching', 'home', 'home', 'home'],
+                                 sleeps={2: True, 3: False}, wifi=(5, 6))
+        self.assertEqual([routed for _, routed in seen], [True, False, False, False, False, True])
+        self.assertEqual(added, ['home', 'home'])
+
+    def test_a_flapping_network_keeps_the_growing_wait(self):
+        # No device answers and the phone keeps losing its home network: the
+        # wait goes on growing, it isn't started over at every return.
+        now, probes, waits = [0.0], [], []
+        home = lambda: int(now[0]) % 7 == 1   # away at the end of every wait
+        def probe(*_, **__):
+            probes.append(now[0])
+            raise data_network.NothingAnswered('No device answers')
+        def sleep(seconds):
+            now[0] += seconds
+        with patch.object(data_network, 'find_device', probe), \
+             patch.object(data_network, 'others_lead_out', lambda: False), \
+             patch.object(data_network.time, 'sleep', sleep), \
+             patch.object(data_network.time, 'monotonic', lambda: now[0]):
+            with self.assertRaises(InterruptedError):
+                data_network.find_carrier('192.0.2.1', 1, stopped=lambda: False,
+                                          ended=lambda: now[0] > 600, withheld=lambda: not home())
+        for i, (a, b) in enumerate(zip(probes, probes[1:]), 1):
+            self.assertGreaterEqual(b - a, data_network.retry_delay(i, False))
+        self.assertGreater(len(probes), 2)
+
+    def test_the_modem_gone_while_probing_ends_the_service(self):
+        # The modem leaves the home network and goes offline in one probe.
+        def probe(become):
+            def answers(_):
+                become('searching')
+                data_network.RESPONSE.unlink()
+                return False
+            return answers
+        seen, added = self.serve(['home', 'home'], probe=probe)
+        self.assertEqual((seen, added), ([], ['home']))
+
+    def test_searching_at_a_wake_keeps_the_wait_for_wifi(self):
+        # Asleep after wait 1, awake after wait 2, then a short search. With
+        # Wi-Fi back at wait 4 the route returns behind it: SleepHold still
+        # had it to bring back.
+        seen, added = self.serve(['home', 'home', 'searching', 'searching', 'home', 'home'],
+                                 sleeps={1: True, 2: False}, wifi=(4, 5, 6))
+        self.assertEqual([routed for _, routed in seen], [True, False, False, False, True, True])
+        self.assertEqual(added, ['home', 'home'])
+
+
 class RunDirTests(unittest.TestCase):
     def test_clients_keep_sitd_mode_0710(self):
         import paths as p
