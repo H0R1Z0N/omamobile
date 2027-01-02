@@ -162,18 +162,49 @@ check("poll_timeout: dark with proximity claim uses fast poll",
 check("poll_timeout: lit screen uses fast poll",
       dt.poll_timeout(False, False) == dt.DARK_POLL and dt.poll_timeout(False, True) == dt.DARK_POLL)
 
+# Picked up: wakes a dark phone, unless it is in a pocket; a lit one is left alone.
+def picked_up(near, dpms):
+    touch, touch_end = os.pipe()
+    pickup, woken = dt.Pickup(), []
+    pickup._seen()
+    pickup._seen()               # two at once are one
+    os.close(touch_end)          # the "touchscreen" ends, so watch() comes back
+    saved = dt.wake, dt.dsi_dpms_paths, dt.lock_dark_unlocked
+    with tempfile.NamedTemporaryFile("w+") as fh:
+        fh.write(dpms)
+        fh.flush()
+        dt.wake, dt.dsi_dpms_paths, dt.lock_dark_unlocked = lambda: woken.append(1), lambda: [fh.name], lambda: None
+        try:
+            dt.watch(touch, FakeProximity(near=near), pickup)
+        finally:
+            dt.wake, dt.dsi_dpms_paths, dt.lock_dark_unlocked = saved
+    return len(woken)
+
+
+check("picked up while dark: wakes once", picked_up(False, "Off\n") == 1)
+check("picked up in a pocket: stays dark", picked_up(True, "Off\n") == 0)
+check("picked up while lit: nothing", picked_up(False, "On\n") == 0)
+with tempfile.TemporaryDirectory() as home:
+    os.environ["HOME"], config = home, home + "/.config"
+    check("pick up to wake is off by default", not dt.pickup_wanted())
+    os.makedirs(config + "/omamobile")
+    open(config + "/omamobile/pickup-wake", "w").close()
+    check("pick up to wake is on with its file", dt.pickup_wanted())
+
 # ~/.config/omamobile/doubletap-off turns the wake off, never the dark lock.
 import unittest.mock as _mock
 with tempfile.TemporaryDirectory() as cfg:
     old = os.environ.get("XDG_CONFIG_HOME"); os.environ["XDG_CONFIG_HOME"] = cfg
     try:
         with _mock.patch.object(dt.subprocess, "run") as run:
-            dt.wake()
+            dt.wake_on_double_tap()
             check("the switch absent: a double tap wakes", run.call_args_list == [_mock.call(["omamobile-keys", "double-tap"], check=False)])
         os.makedirs(os.path.join(cfg, "omamobile")); open(os.path.join(cfg, "omamobile", "doubletap-off"), "w").close()
         with _mock.patch.object(dt.subprocess, "run") as run:
-            dt.wake()
+            dt.wake_on_double_tap()
             check("doubletap-off: a double tap doesn't wake", run.call_count == 0)
+        check("doubletap-off: picking the phone up still wakes it", picked_up(False, "Off\n") == 1)
+        with _mock.patch.object(dt.subprocess, "run") as run:
             dt.lock_dark_unlocked()
             check("doubletap-off: a dark unlocked phone still locks",
                   run.call_args_list == [_mock.call(["omamobile-keys", "dark-unlocked"], check=False)])
