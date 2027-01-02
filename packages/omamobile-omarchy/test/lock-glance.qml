@@ -694,6 +694,65 @@ Item {
       compare(glance().cards[2].app, "Notifications", "a bare notify-send goes by Notifications")
     }
 
+    // Patch 0056: a hidden card's icon is hidden with it, and a card whose
+    // icon is taller than its text then measures shorter than on screen.
+    // With room for the one height but not the other it came and went
+    // without end. No body here: one line of text is shorter than the icon
+    // whatever the font.
+    function test_a_card_at_the_edge_of_the_room_stays_put() {
+      harness.notificationsRaw = [1, 2, 3].map(function(i) {
+        var e = JSON.parse(entry("Messages", i * minute, i, "Sam " + i, ""))
+        e.image = harness.home + "/icon.png"
+        return JSON.stringify(e)
+      }).join("\n") + "\n"
+      show()
+      // Opened and closed once, a card still counts with its height on screen.
+      var files = glance().cards.map(function(c) { return c.file })
+      files.forEach(function(f) { glance().toggleCard(f) })
+      settle()
+      files.forEach(function(f) { glance().toggleCard(f) })
+      settle()
+      var seen = {}
+      for (var h = 1040; h >= 520; h -= 4) {
+        harness.height = h
+        wait(40)
+        var before = visibleCards().length
+        for (var i = 0; i < 5; i++) {
+          wait(4)
+          compare(visibleCards().length, before, "the cards stay as they are at height " + h)
+        }
+        seen[before] = true
+      }
+      verify(seen[3] && seen[2] && seen[1], "the sweep went from three cards to one")
+      harness.height = 1040
+      settle()
+      compare(visibleCards().length, 3, "all three are back with the room")
+    }
+
+    // An opened card that no longer fits is hidden. Closed again it is as
+    // short as before, and back wherever there is room for it.
+    function test_a_card_that_opened_too_tall_is_back_once_closed() {
+      var text = "A longer message that goes on for several lines once its card is open. ".repeat(4)
+      harness.notificationsRaw = [1, 2].map(function(i) {
+        return entry("Messages", i * minute, i, "Sam " + i, text)
+      }).join("\n") + "\n"
+      show()
+      var hidden = 0
+      for (var h = 1040; h >= 520; h -= 20) {
+        harness.height = h
+        settle()
+        if (visibleCards().length < 2) break
+        var file = visibleCards()[1].modelData.file
+        glance().toggleCard(file)
+        settle()
+        if (visibleCards().length < 2) hidden++
+        glance().toggleCard(file)
+        settle()
+        compare(visibleCards().length, 2, "both cards are back at height " + h)
+      }
+      verify(hidden > 0, "at some height the opened card didn't fit")
+    }
+
     // The shade's ten: the newest ten notifications, whatever their age.
     function test_the_shades_ten() {
       var lines = []
