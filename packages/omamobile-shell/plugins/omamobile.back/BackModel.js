@@ -64,6 +64,15 @@ function tapArgv(monitor, rightEdge, x, y) {
           String(Math.floor(Number(x) || 0)), String(Math.floor(Number(y) || 0))]
 }
 
+// A thumb slips during a quick tap, further than a drag's threshold: up to
+// this far (logical px) and this short (ms) it is still a tap, not a slide.
+var SLIP = 24
+var SLIP_MS = 300
+
+function slippedTap(strayed, ms) {
+  return strayed >= 0 && strayed <= SLIP && ms >= 0 && ms <= SLIP_MS
+}
+
 // How far the finger has to come in from the edge (logical px), and how far
 // a swipe may wander along the edge for each pixel it comes in: a mostly
 // vertical drag that starts on the strip is not a back.
@@ -92,6 +101,6 @@ function inwardFor(rightEdge, translationX) {
 if (typeof module !== "undefined") {
   module.exports = { TERMINALS: TERMINALS, isTerminal: isTerminal,
     ESCAPE_DOWN: ESCAPE_DOWN, ESCAPE_UP: ESCAPE_UP, ESCAPE_ARGV: ESCAPE_ARGV, HOME_ARGV: HOME_ARGV, THRESHOLD: THRESHOLD,
-    progress: progress, fires: fires, inwardFor: inwardFor, tapArgv: tapArgv
+    progress: progress, fires: fires, inwardFor: inwardFor, tapArgv: tapArgv, slippedTap: slippedTap
   }
 }

@@ -167,17 +167,23 @@ Item {
 
         // Cancelled once the finger moves past the drag threshold or stays
         // (a long press, from bin/omamobile-longpress-menu's 0.5 s on), so
-        // neither a swipe nor a hold clicks.
+        // neither a swipe nor a hold clicks. A quick tap whose finger slipped
+        // past that threshold is the DragHandler's below, and still a tap.
+        function clickThrough(x, y) {
+          if (tapThrough.running || !win.screen) return
+          var at = strip.mapToItem(null, x, y)
+          tapThrough.command = BackModel.tapArgv(win.screen.name, win.rightEdge, at.x, at.y)
+          tapThrough.running = true
+        }
+
         TapHandler {
+          id: tap
+          property real pressedAt: 0
+          onPressedChanged: if (pressed) pressedAt = Date.now()
           acceptedDevices: PointerDevice.TouchScreen
           gesturePolicy: TapHandler.DragThreshold
           longPressThreshold: 0.5
-          onTapped: function(point) {
-            if (tapThrough.running || !win.screen) return
-            var at = strip.mapToItem(null, point.position.x, point.position.y)
-            tapThrough.command = BackModel.tapArgv(win.screen.name, win.rightEdge, at.x, at.y)
-            tapThrough.running = true
-          }
+          onTapped: function(point) { strip.clickThrough(point.position.x, point.position.y) }
         }
 
         // The touch stays with this surface once it lands on the strip,
@@ -191,7 +197,14 @@ Item {
           readonly property bool armed: BackModel.fires(inward, across, BackModel.THRESHOLD)
           property real atY: 0
           property bool wasArmed: false
-          onCentroidChanged: if (active) atY = centroid.position.y
+          // Where the finger landed, and how far from there it has been.
+          property point landed
+          property real strayed: 0
+          function stray() {
+            landed = centroid.pressPosition
+            strayed = Math.max(strayed, Math.hypot(centroid.position.x - landed.x, centroid.position.y - landed.y))
+          }
+          onCentroidChanged: if (active) { atY = centroid.position.y; stray() }
           // One threshold tick per gesture, even if the finger crosses back.
           property bool feedbackSent: false
           onArmedChanged: {
@@ -203,9 +216,10 @@ Item {
             }
           }
           onActiveChanged: {
-            if (active) { went.stop(); atY = centroid.position.y; wasArmed = false; feedbackSent = false; return }
+            if (active) { went.stop(); atY = centroid.position.y; wasArmed = false; feedbackSent = false; strayed = 0; stray(); return }
             console.log("omamobile-back: swipe", win.rightEdge ? "right" : "left", wasArmed ? "back" : "")
             if (wasArmed) { went.restart(); root.back() }
+            else if (BackModel.slippedTap(strayed, Date.now() - tap.pressedAt)) strip.clickThrough(landed.x, landed.y)
           }
         }
       }

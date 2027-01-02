@@ -87,6 +87,16 @@ test("a swipe in past the threshold goes back; short, outward or mostly vertical
   assert.ok(M.fires(M.THRESHOLD, 0))
 })
 
+test("a quick tap that slips a little is still a tap; a slide or a slow one isn't", () => {
+  // a thumb's own taps on a Pixel 7 Pro: 19 px in 237 ms, 22 px in 59 ms
+  assert.strictEqual(M.slippedTap(19.3, 237), true)
+  assert.strictEqual(M.slippedTap(21.9, 59), true)
+  assert.strictEqual(M.slippedTap(30, 150), false)
+  assert.strictEqual(M.slippedTap(15, 400), false)
+  assert.strictEqual(M.slippedTap(NaN, 100), false)
+  assert.ok(M.THRESHOLD > 24, "a swipe that goes back is never a tap")
+})
+
 test("a tap on a strip is clicked through at its place on the screen", () => {
   const fs = require("fs"), os = require("os"), path = require("path")
   const { spawnSync } = require("child_process")
