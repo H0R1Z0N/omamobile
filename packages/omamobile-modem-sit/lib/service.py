@@ -49,6 +49,7 @@ import data_call
 from data_call import paths as bearer_paths
 from ims import REGISTRATION, record_registration
 from inbox import persist_sms
+from sdnotify import notify
 from sit import Sit, ModemError
 from sms_codec import submit, received_pdu, number
 import carrier_manifest
@@ -1146,18 +1147,6 @@ def allowed_uids(group):
         if account.pw_gid == entry.gr_gid or account.pw_name in entry.gr_mem:
             uids.add(account.pw_uid)
     return uids, entry.gr_gid
-
-
-def notify(message):
-    """sd_notify without libsystemd."""
-    target = os.environ.get('NOTIFY_SOCKET')
-    if not target:
-        return
-    if target.startswith('@'):
-        target = '\0' + target[1:]
-    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
-        sock.connect(target)
-        sock.sendall(message.encode())
 
 
 def requester_gone(connection):

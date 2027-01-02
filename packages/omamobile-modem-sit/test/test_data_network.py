@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MIT
 import env  # noqa: F401  (paths and sys.path first)
 from pathlib import Path
+import socket
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 import data_network
 from data_network import Resolver, SleepHold, configuration, counters, guarded, internet_path, looks_silent, sleep_signal
 
@@ -247,6 +248,60 @@ class DeviceTests(unittest.TestCase):
         with patch.object(data_network, 'find_device', side_effect=RuntimeError('other')):
             with self.assertRaisesRegex(RuntimeError, 'other'):
                 data_network.find_carrier('192.0.2.10', 1, lambda: False, lambda: False)
+
+    def run_main(self, find):
+        """main() up to the end of its first look for a device, with a real
+        socket in systemd's place. Returns what was told when find_carrier ran
+        and everything told by the end."""
+        told = []
+        with tempfile.TemporaryDirectory() as temp, \
+             socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.bind(temp + '/notify')
+            sock.setblocking(False)
+            def heard():
+                while True:
+                    try:
+                        told.append(sock.recv(200).decode())
+                    except BlockingIOError:
+                        return list(told)
+            during = []
+            def carrier(*args, **kwargs):
+                during.extend(heard())
+                return find()
+            response = Path(temp) / 'response'
+            response.write_bytes(bytes(132))
+            with patch.dict('os.environ', NOTIFY_SOCKET=temp + '/notify'), \
+                 patch.object(data_network.paths, 'RUN', Path(temp)), \
+                 patch.object(data_network, 'RESPONSE', response), \
+                 patch.object(data_network, 'INTERFACE', Path(temp) / 'data-interface'), \
+                 patch.object(data_network, 'configuration', lambda data: ('192.0.2.10', ['192.0.2.53'])), \
+                 patch.object(data_network, 'switched_off', lambda: False), \
+                 patch.object(data_network, 'roaming_blocked', lambda: False), \
+                 patch.object(data_network, 'find_carrier', carrier), \
+                 patch.object(data_network, 'resolver_for', MagicMock()), \
+                 patch.object(data_network, 'SleepWatch', MagicMock()), \
+                 patch.object(data_network, 'counters', lambda stats: (0, 0)), \
+                 patch.object(data_network, 'run', lambda *args: b'[]'), \
+                 patch.object(data_network.signal, 'signal'), \
+                 patch.object(data_network.cp, 'online', lambda: False), \
+                 patch('builtins.print'):
+                data_network.main()
+            return during, heard()
+
+    def test_the_status_says_connecting_until_a_device_answers(self):
+        self.assertEqual(self.run_main(lambda: 'rmnet0'),
+                         (['STATUS=connecting'], ['STATUS=connecting', 'STATUS=connected']))
+
+    def test_a_wait_that_ends_without_a_device_never_says_connected(self):
+        def ended():
+            raise InterruptedError('the bearer ended')
+        self.assertEqual(self.run_main(ended), (['STATUS=connecting'], ['STATUS=connecting']))
+
+    def test_the_status_is_only_told_where_somebody_listens(self):
+        with patch.dict('os.environ', NOTIFY_SOCKET='/nonexistent/notify'):
+            data_network.set_status('connecting')
+        with patch.dict('os.environ', clear=True):
+            data_network.set_status('connecting')
 
     def test_a_stale_record_is_cleared_at_start(self):
         commands = []
