@@ -534,6 +534,16 @@ elif [[ $rc != 0 ]]; then
 else
   pass "a lock closes the Wi-Fi and Bluetooth pages"
 fi
+rc=0
+out=$(python3 -B test/network-lock.py 2>&1) || rc=$?
+if [[ $rc == 77 ]]; then
+  pass "the mobile network card and page close on a lock # SKIP no qmltestrunner"
+elif [[ $rc != 0 ]]; then
+  printf '%s\n' "$out" | grep -vE '^PASS' >&2
+  fail "the mobile network card and page close on a lock (test/network-lock.py)"
+else
+  pass "a lock closes the mobile network card and page"
+fi
 
 # The fingerprint enrollment helper likewise (fprintd over D-Bus).
 python3 -B -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' bin/omamobile-fp-enroll || fail "omamobile-fp-enroll parses"
@@ -773,7 +783,7 @@ read -rp "Current password: " a; read -rp "New password: " b; read -rp "Retype n
 STUB
 out=$(printf '0123\n4321\n4321\n' | timeout 10 bash "$fake/set-pin" --change 2>&1) && fail "the echo stub fails the change"
 [[ $out == *refused* && $out != *4321* && $out != *0123* ]] || fail "no PIN is ever echoed back: $out"
-# a password that is not UTF-8 gets through, and 512 bytes is the most
+# a password that is not UTF-8 gets through, and 511 bytes is the most
 cat >"$fake/passwd" <<'STUB'
 #!/bin/bash
 read -rsp "Current password: " a; read -rsp "New password: " b; read -rsp "Retype new password: " c
@@ -782,13 +792,14 @@ STUB
 rm -f "$fake/got"
 printf '\xff\xfe\n4321\n4321\n' | timeout 10 bash "$fake/set-pin" --change || fail "a non-UTF-8 current password does not crash the change"
 [[ -s $fake/got ]] || fail "the non-UTF-8 current password reaches passwd"
-max=$(printf '7%.0s' {1..512}); over=${max}7; rm -f "$fake/got"
-printf '0000\n%s\n%s\n' "$max" "$max" | timeout 10 bash "$fake/set-pin" --change || fail "a 512-digit PIN is set"
+max=$(printf '7%.0s' {1..511}); over=${max}7; rm -f "$fake/got"
+printf '0000\n%s\n%s\n' "$max" "$max" | timeout 10 bash "$fake/set-pin" --change || fail "a 511-digit PIN is set"
 rm -f "$fake/got"
-printf '0000\n%s\n%s\n' "$over" "$over" | timeout 10 bash "$fake/set-pin" --change 2>/dev/null && fail "513 digits are refused"
+printf '0000\n%s\n%s\n' "$over" "$over" | timeout 10 bash "$fake/set-pin" --change 2>/dev/null && fail "512 digits are refused"
 [[ ! -e $fake/got ]] || fail "a too-long PIN never reaches passwd"
 rm -rf "$fake"
 grep -c 'namespace = "^osk\$" }, above_lock = 2' hypr/phone.lua >/dev/null || fail "the on-screen keyboard works above the lock"
+bash test/set-pin.sh >/dev/null || { bash test/set-pin.sh; fail "omamobile-set-pin"; }
 pass "PIN or password"
 
 # Home screens: enabled for new and existing users, and the widget files the
@@ -804,13 +815,13 @@ if command -v node >/dev/null; then
 fi
 pass "home screen wiring"
 
-# Landscape (TOUCH-PLAN 2.4, #85): a page wider than tall shows the layout
+# Landscape (TOUCH-PLAN 2.4, #85): a screen wider than tall shows the layout
 # turned on its side (HomeModel.transposeLayout, tested in test/home-model.js),
 # derived for the view and never saved; the OWL dp comes from the screen's
 # shorter side, the catalog keeps the portrait cell height, and edit mode
 # waits for portrait. test/home-render draws it in the OWL container.
 home=plugins/omamobile.home/Home.qml
-grep -c 'readonly property bool landscape: owlPageWidth > owlPagerHeight' "$home" >/dev/null || fail "the home knows a page wider than tall"
+grep -c '? screenInfo.width > screenInfo.height : owlPageWidth > owlPagerHeight' "$home" >/dev/null || fail "the home knows a screen wider than tall, whatever the keyboard leaves of the page (#1753)"
 grep -c 'HomeModel.transposeLayout(layout, userCatalog, { portrait: \[owlShortSide, owlPortraitPagerHeight\], landscape: \[owlPageWidth, owlPagerHeight\] })' "$home" >/dev/null \
   || fail "the landscape view turns the layout with the pages' sizes"
 grep -c 'OwlPhone.dpFor(landscape ? owlShortSide : owlPageWidth)' "$home" >/dev/null || fail "the OWL dp comes from the shorter side"
@@ -1700,7 +1711,7 @@ elif [[ $rc != 0 ]]; then
   printf '%s\n' "$out" >&2
   fail "voice lock (test/voice-lock.py)"
 else
-  pass "the power key's lock ends the voice bar's own recording"
+  pass "every lock ends the voice bar's own recording"
 fi
 test/home-command.sh || fail "omamobile-home"
 test/reboot-command.sh || fail "omamobile-reboot"
