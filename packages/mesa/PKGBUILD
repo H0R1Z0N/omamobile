@@ -29,8 +29,9 @@
 #    and validation limits.
 #  - 0012: upstream's c9c207bf, the v11 cases that series left out of three
 #    arch switches (drop it with 0005-0011).
-#  - pkgrel 1.8: makepkg only allows integer[.integer], so the Omamobile
-#    marker lives in the VERSION string (".omamobile8"), which shows up in
+#  - 0013: PanVK's check for a missing modifier info, as in Mesa 26.3.0.
+#  - pkgrel 1.9: makepkg only allows integer[.integer], so the Omamobile
+#    marker lives in the VERSION string (".omamobile9"), which shows up in
 #    GL_VERSION and the libgallium file name.
 #
 # Maintainers of the original: Laurent Carlier, Felix Yan, Jan Alexander
@@ -44,8 +45,8 @@ pkgname=(
 )
 pkgver=26.2.4
 _pkgver=${pkgver/[a-z]/-&}
-pkgrel=1.8
-_omamobile=omamobile8
+pkgrel=1.9
+_omamobile=omamobile9
 epoch=1
 pkgdesc="Open-source OpenGL drivers (Omamobile: Mali-G710, Mali-G78, Mali-G715, Mali-G615)"
 url="https://www.mesa3d.org/"
@@ -113,6 +114,7 @@ source=(
   0010-panvk-backport-v11-support.patch
   0011-panfrost-add-Mali-G615-to-the-model-table.patch
   0012-panfrost-add-the-missing-v11-cases-to-the-arch-switches.patch
+  0013-panvk-do-not-crash-without-modifier-info.patch
 )
 validpgpkeys=(
   946D09B5E4C9845E63075FF1D961C596A7203456 # Andres Gomez <tanty@igalia.com>
@@ -135,7 +137,8 @@ b2sums=('28506a9366e3c031acbb52924e43b0ec098f44a3ac3bb839ec2a86fa0faf83652347704
         'ee055d0e2dcf73fee4c32d9411b82444389624e6234451ee5250b1daa19c7fef9524de4cac32fd94e862f139ecfe9085d05f3de453bca163ead5e3900a17524e'
         'bbd0305a91034c0b3c2d5967453e40c8f7e5c54ad25b11640844b3b035a3bb4e2703b7d216cb4b8338e5181c04758aaad5d44bf87058ffe1ad03412f2cca225f'
         '8893369a98dd5a42091162902d700bcaec31212153e289fd3781d632e9356601c7bc1f16d09276adcef0c5c226bc998076b3cb088baba5098c5c0023952097f0'
-        '5a99b657e6705bdf4747bb6d0f207229f6a2108a910e50c03cf1997e94003f3346b31dd1401ee933f3c2d2958aa9f76244bb3d25c20887d4d511f29bdf721d43')
+        '5a99b657e6705bdf4747bb6d0f207229f6a2108a910e50c03cf1997e94003f3346b31dd1401ee933f3c2d2958aa9f76244bb3d25c20887d4d511f29bdf721d43'
+        'd951e1063ff79634228c65188d0dae2cf3d9abe492a21ccd15ca2e22981f66f988b6ebb346b21729713198e5924d45caedbc303e0c103fb2f6587b4f6fb56b3f')
 sha256sums=('bce5f7fbebb934373b86c999a064d52fb5065878dc57f287f95346648ec832e9'
             'SKIP'
             '1a6ac513fb44579f6ca72a2c92bb7fd86743a4a9dc01f452ac1ab93073100ce1'
@@ -149,7 +152,8 @@ sha256sums=('bce5f7fbebb934373b86c999a064d52fb5065878dc57f287f95346648ec832e9'
             'ff7328fa6c2f8b0bf011d0d1a754bcdd044aa8278fe0951a19af5ac48c05c3ec'
             'ed4f0d4e3b7dfee57234af6b85ba8c0c8c1f571cc55b84b832dd314610ac3c91'
             '62b9402378f10b4a79905919f24952d5de70ad37e993209bd2d7d685e6fc0968'
-            '7dc7cd94cbbe49e1fb4950f548b67fd1bb8db6475a65008bf1fa3e0346005720')
+            '7dc7cd94cbbe49e1fb4950f548b67fd1bb8db6475a65008bf1fa3e0346005720'
+            '55786baab9de771f6873fe7a0fc4e42f86d6982ff4c9fe177a6942b8f5faafce')
 
 prepare() {
   cd mesa-$_pkgver

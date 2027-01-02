@@ -22,6 +22,7 @@ unknown model, and PanVK returns `VK_ERROR_INCOMPATIBLE_DRIVER`. See
 | `0007-*` through `0010-*` | Upstream architecture 11 XML, shared build, Gallium and PanVK support |
 | `0011-panfrost-add-Mali-G615-to-the-model-table.patch` | Upstream G615 entry (`PAN_PROD_ID(11, 8, 3)`, arch 11.8, variant 4) with the G715 counters, tile-buffer sizes and corrected rates; applies after `0005` |
 | `0012-*` | Upstream follow-up to 0008: the architecture 11 cases missing from the image modifier and command stream dump switches |
+| `0013-panvk-do-not-crash-without-modifier-info.patch` | PanVK crashed on creating a multisampled-render-to-single-sampled image with a DRM format modifier; the check is in Mesa 26.3.0 |
 | `test/all` | Offline checks: PKGBUILD/source checksums, `.SRCINFO`, patch series, the G615 row and (with `MESA_TARBALL=...`) zero-fuzz application to the 26.2.4 source |
 | `UPSTREAM.md` | Merge request text for upstream Mesa |
 | `.SRCINFO` | `makepkg --printsrcinfo` output |
@@ -36,8 +37,8 @@ unknown model, and PanVK returns `VK_ERROR_INCOMPATIBLE_DRIVER`. See
   - The `device-select` and `anti-lag` layers.
 - Only three split packages: `mesa`, `vulkan-panfrost` and
   `vulkan-mesa-implicit-layers` (which `vulkan-panfrost` depends on).
-- `pkgrel=1.8`. makepkg only accepts `integer[.integer]`, so the Omamobile
-  marker is in Mesa's version string instead: `26.2.4-arch1.1.8.omamobile8`.
+- `pkgrel=1.9`. makepkg only accepts `integer[.integer]`, so the Omamobile
+  marker is in Mesa's version string instead: `26.2.4-arch1.1.9.omamobile9`.
   That string shows up in `GL_VERSION` and in the `libgallium-*.so` file name.
 
 The other ALARM split packages (`vulkan-swrast`, `opencl-mesa` and so on)
@@ -171,9 +172,9 @@ sudo pacman -S --needed base-devel
 gpg --recv-keys 57551DE15B968F6341C248F68D8E31AFC32428A6   # Eric Engestrom, signed 26.2.4
 cd packages/mesa
 makepkg -s                       # pulls the makedepends listed in the PKGBUILD
-sudo pacman -U mesa-1:26.2.4-1.8-aarch64.pkg.tar.zst \
-  vulkan-panfrost-1:26.2.4-1.8-aarch64.pkg.tar.zst \
-  vulkan-mesa-implicit-layers-1:26.2.4-1.8-aarch64.pkg.tar.zst
+sudo pacman -U mesa-1:26.2.4-1.9-aarch64.pkg.tar.zst \
+  vulkan-panfrost-1:26.2.4-1.9-aarch64.pkg.tar.zst \
+  vulkan-mesa-implicit-layers-1:26.2.4-1.9-aarch64.pkg.tar.zst
 ```
 
 Until Panthor exposes `/dev/dri/renderD128`, nothing changes visibly:
