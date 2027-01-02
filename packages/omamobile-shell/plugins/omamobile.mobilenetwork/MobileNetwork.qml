@@ -69,8 +69,19 @@ Item {
     opened = false
     apnField.focus = false
     attachField.focus = false
+    var forLock = lockClosed
+    lockClosed = false
+    if (forLock) return
     Quickshell.execDetached(["qs", "ipc", "-p", Quickshell.shellDir, "call", "shell", "call",
                              "omamobile.keyboard", "hideKeyboard", ""])
+  }
+
+  // A lock closes the page, but the keyboard may be the lock's own by then.
+  property bool lockClosed: false
+  function closeForLock() {
+    if (!opened) return
+    lockClosed = true
+    dismiss()
   }
 
   function dismiss() {
@@ -178,11 +189,25 @@ Item {
     }
   }
 
+  // A lock (the power key, idle) closes the page, as it does the Wi-Fi and
+  // Bluetooth pages: its timer would go on behind the lock.
+  Process {
+    id: lockCheck
+    command: ["omarchy-shell", "lock", "isLocked"]
+    stdout: SplitParser {
+      onRead: function(line) { if (String(line).trim() === "true") root.closeForLock() }
+    }
+  }
+
   Timer {
+    id: pollTimer
     interval: 3000
     running: root.opened
     repeat: true
-    onTriggered: root.refresh()
+    onTriggered: {
+      root.refresh()
+      if (!lockCheck.running) lockCheck.running = true
+    }
   }
 
   // ---------------------------------------------------------------- surface
